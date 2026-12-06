@@ -1,0 +1,18 @@
+# Asistan ayar dosyası. Kurulumda D:\Asistan\config.yaml olarak kopyalanır.
+# Dosya UTF-8 kaydedilmelidir (Türkçe karakterler için).
+
+# Asistanın kurulu olduğu klasör. Kod, notlar, loglar, yedekler burada durur.
+kok_dizin: 'D:\Asistan'
+
+# Dosya araçlarının çalışabileceği klasörler. Bunların DIŞINA hiçbir araç dokunamaz.
+# kok_dizin (D:\Asistan) bu listede olsa bile dosya araçlarına her zaman kapalıdır.
+izinli_klasorler:
+  - 'D:\'
+
+# Yerel model (Ollama). Kurulum günü scripts/model_sec.py ile kesinleşecek.
+model: 'qwen2.5:7b-instruct'
+ollama_url: 'http://127.0.0.1:11434'
+
+# Web arayüzü. Sunucu SADECE 127.0.0.1'e bağlanır; başka değer kabul edilmez.
+sunucu_host: '127.0.0.1'
+sunucu_port: 8765
