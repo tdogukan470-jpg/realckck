@@ -1,0 +1,122 @@
+"""Ollama HTTP istemcisi (/api/chat, tool-calling).
+
+PC'de gerçek Ollama ile test EDİLMEDİ (bulutta model indirilemez). Testler httpx.MockTransport
+ile Ollama'nın belgelenmiş yanıt biçimini taklit eder.
+
+Güvenlik: istemci yalnızca yerel adrese bağlanır (config.py ollama_url'i zaten doğrular;
+burada da ikinci kez kontrol edilir). Kullanıcı verisi internete gitmez.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+from urllib.parse import urlparse
+
+import httpx
+
+from ..config import YEREL_OLLAMA_HOSTLARI
+from .base import AracCagrisi, LLMYaniti
+
+
+class OllamaHatasi(RuntimeError):
+    """Ollama'ya ulaşılamadı ya da beklenmeyen yanıt döndü. Mesaj Türkçe ve kullanıcıya gösterilebilir."""
+
+
+def _argumanlari_coz(ham: Any) -> dict:
+    """Ollama arguments'ı genelde dict verir; bazı modeller JSON metni döndürür."""
+    if ham is None or ham == "":
+        return {}
+    if isinstance(ham, dict):
+        return ham
+    if isinstance(ham, str):
+        try:
+            d = json.loads(ham)
+        except json.JSONDecodeError:
+            return {"__ham__": ham}
+        return d if isinstance(d, dict) else {"__ham__": ham}
+    return {"__ham__": ham}
+
+
+def yaniti_coz(veri: dict) -> LLMYaniti:
+    """Ollama /api/chat (stream=false) yanıtını LLMYaniti'na çevirir."""
+    if not isinstance(veri, dict):
+        raise OllamaHatasi("Ollama'dan anlaşılmayan yanıt geldi.")
+    if veri.get("error"):
+        raise OllamaHatasi(f"Ollama hatası: {veri['error']}")
+    mesaj = veri.get("message")
+    if not isinstance(mesaj, dict):
+        raise OllamaHatasi("Ollama yanıtında 'message' yok.")
+    cagrilar = []
+    for tc in mesaj.get("tool_calls") or []:
+        fn = (tc or {}).get("function") or {}
+        ad = fn.get("name")
+        if not ad:
+            continue
+        cagrilar.append(AracCagrisi(ad=str(ad), argumanlar=_argumanlari_coz(fn.get("arguments"))))
+    return LLMYaniti(icerik=mesaj.get("content") or "", arac_cagrilari=cagrilar)
+
+
+class OllamaLLM:
+    def __init__(
+        self,
+        model: str,
+        url: str = "http://127.0.0.1:11434",
+        zaman_asimi: float = 300.0,
+        secenekler: dict | None = None,
+        istemci: httpx.Client | None = None,
+    ):
+        if urlparse(url).hostname not in YEREL_OLLAMA_HOSTLARI:
+            raise OllamaHatasi(f"Ollama adresi yerel değil: {url}. Veri internete gönderilmez.")
+        self.model = model
+        self.url = url.rstrip("/")
+        # Düşük sıcaklık: araç seçimi daha tutarlı olsun. num_ctx 8192: 6 GB VRAM için makul (tahmin).
+        self.secenekler = {"temperature": 0.2, "num_ctx": 8192, **(secenekler or {})}
+        # trust_env=False: sistem proxy ayarı yerel isteği başka yere yönlendirmesin.
+        self._istemci = istemci or httpx.Client(timeout=zaman_asimi, trust_env=False)
+
+    def sohbet(self, mesajlar: list[dict], araclar: list[dict] | None = None) -> LLMYaniti:
+        govde: dict[str, Any] = {
+            "model": self.model,
+            "messages": mesajlar,
+            "stream": False,
+            "options": self.secenekler,
+        }
+        if araclar:
+            govde["tools"] = araclar
+        try:
+            r = self._istemci.post(f"{self.url}/api/chat", json=govde)
+        except httpx.ConnectError as e:
+            raise OllamaHatasi(
+                "Ollama'ya bağlanılamadı. Ollama açık mı? (Görev çubuğunda lama simgesi olmalı "
+                "ya da komut satırında 'ollama serve')"
+            ) from e
+        except httpx.TimeoutException as e:
+            raise OllamaHatasi("Ollama zamanında yanıt vermedi (model çok mu büyük?).") from e
+        except httpx.HTTPError as e:
+            raise OllamaHatasi(f"Ollama isteği başarısız: {e}") from e
+
+        if r.status_code == 404:
+            raise OllamaHatasi(
+                f"Model bulunamadı: {self.model}. Kurmak için: ollama pull {self.model}"
+            )
+        if r.status_code >= 400:
+            try:
+                hata = r.json().get("error", r.text)
+            except ValueError:
+                hata = r.text
+            raise OllamaHatasi(f"Ollama hata döndürdü ({r.status_code}): {hata}")
+        try:
+            veri = r.json()
+        except ValueError as e:
+            raise OllamaHatasi("Ollama'dan JSON olmayan yanıt geldi.") from e
+        return yaniti_coz(veri)
+
+    def modeller(self) -> list[str]:
+        """Yüklü modellerin adları (/api/tags)."""
+        try:
+            r = self._istemci.get(f"{self.url}/api/tags")
+            r.raise_for_status()
+        except httpx.HTTPError as e:
+            raise OllamaHatasi("Ollama'ya bağlanılamadı.") from e
+        return [m.get("name", "") for m in r.json().get("models", [])]

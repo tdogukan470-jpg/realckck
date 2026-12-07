@@ -16,3 +16,12 @@
 `config.ornek.yaml` dosyasını `config.yaml` adıyla kopyala. İzinli klasörleri buradan değiştirebilirsin.
 Dosyayı Not Defteri ile düzenlerken **UTF-8** olarak kaydet (Türkçe karakterler için).
 `sunucu_host` 127.0.0.1 dışında bir değer olursa asistan açılmaz (güvenlik kuralı).
+
+## Ollama duman testi (kurulum günü, PC'de)
+> Bu script bulutta çalıştırılamaz (model yok); **PC'de test edilmedi**.
+1. Ollama'yı kur (ollama.com) ve modeli indir: `ollama pull qwen2.5:7b-instruct`
+2. `D:\Asistan` içinde: `py scripts\ollama_dene.py config.yaml`
+3. Beklenen son satır: `BAŞARILI: model aracı doğru çağırdı.`
+   - `Ollama'ya bağlanılamadı` → Ollama açık değil (görev çubuğunda lama simgesi olmalı).
+   - `yüklü değil` → yukarıdaki `ollama pull` komutunu çalıştır.
+   - `BAŞARISIZ` → model araç çağırmada zayıf; `config.yaml`'da başka model dene.

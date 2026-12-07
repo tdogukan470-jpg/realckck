@@ -14,13 +14,25 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - `ollama_url` sadece 127.0.0.1/localhost/::1 olabilir; `sunucu_host` sadece 127.0.0.1.
 - Yedekler `D:\Asistan\yedekler\YYYY-MM-DD\SSDDss_ad.uzanti`, asla ezilmez (_1, _2 eki).
 
-## Durum (2026-12-06 sonu)
+## Araç döngüsü kararları (2026-12-07)
+- Ollama `/api/chat`, `stream=false`, `temperature=0.2`, `num_ctx=8192` (6 GB VRAM için tahmini makul değer, ölçülmedi). `trust_env=False`: sistem proxy'si yerel isteği yönlendirmesin. Yerel olmayan adres istemcide de reddedilir.
+- Araç argümanları çağrıdan önce JSON şemasına göre doğrulanır (zorunlu/bilinmeyen/tip/enum); "5" → 5, "3,5" → 3.5 gibi güvenli düzeltmeler yapılır.
+- Hata (bilinmeyen araç, hatalı argüman, izin hatası, araç istisnası) modele Türkçe mesajla döner; art arda 3 tur hata → dur. En fazla 8 adım; aşılırsa araçsız özet istenir.
+- Küçük modellerin metin olarak yazdığı araç çağrıları (```json``` / `<tool_call>`) yakalanır; yanlış pozitif olmasın diye metnin tamamı çağrı olmalı ve araç kayıtlı olmalı.
+- Araç sonucu modele en fazla 6000 karakter gönderilir (bağlam taşmasın).
+- Her araç çağrısı `arac:<ad>` olarak işlem loguna yazılır.
+
+## Durum (2026-12-07 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
 | `asistan/guvenlik.py` (yol denetimi, yedekleme) | Yazıldı | pytest (Linux + ntpath ile Windows kuralları), PC'de test edilmedi |
 | `asistan/islem_log.py` (JSONL işlem kaydı) | Yazıldı | pytest (Linux), PC'de test edilmedi |
-| `asistan/llm/` (LLM arayüzü + MockLLM) | Yazıldı | pytest; gerçek Ollama istemcisi YOK |
-| Ollama istemcisi, araç döngüsü, araçlar, arayüz, kur.bat | Yok | — |
+| `asistan/llm/` (LLM arayüzü + MockLLM) | Yazıldı | pytest |
+| `asistan/llm/ollama.py` (Ollama istemcisi) | Yazıldı | pytest (httpx.MockTransport ile taklit); **gerçek Ollama ile test edilmedi** |
+| `asistan/araclar/kayit.py` (araç kaydı + argüman doğrulama) | Yazıldı | pytest |
+| `asistan/ajan.py` (araç döngüsü) | Yazıldı | pytest (MockLLM); **gerçek modelle test edilmedi** |
+| `scripts/ollama_dene.py` (PC duman testi) | Yazıldı | Bulutta yalnızca "Ollama yok" yolu denendi; PC'de test edilmedi |
+| Gerçek araçlar (dosya, not, Word, Excel, hesap), arayüz, kur.bat | Yok | — |
 
-Toplam: 45 pytest testi geçiyor (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+Toplam: 84 pytest testi geçiyor (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

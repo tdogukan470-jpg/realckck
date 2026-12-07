@@ -1,2 +1,3 @@
 id,date,change,test,result,decision,notes
 1,2026-12-06,"Proje iskeleti: config doğrulama, guvenli_yol, yedekle, islem_kaydet, MockLLM",pytest 45 test (Linux Py3.13; Windows yolları ntpath ile),45/45 geçti,"Kabul; kok_dizin dosya araçlarına kapalı, göreli yol reddi",Windows PC'de test edilmedi; symlink testi Linux'ta çalıştı
+2,2026-12-07,"Ollama istemcisi (httpx) + araç kaydı/şema doğrulama + araç döngüsü (Ajan)","pytest 84 test (39 yeni; Ollama httpx.MockTransport ile, döngü MockLLM ile)",84/84 geçti,"Kabul; max_adim=8, max_hata=3, sonuç 6000 karakterle sınırlı","Gerçek Ollama/model ile PC'de test edilmedi; num_ctx=8192 tahmin, ölçülmedi"

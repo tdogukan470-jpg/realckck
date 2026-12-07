@@ -1,7 +1,7 @@
 # NEXT_ACTIONS (öncelik sırasıyla)
 1. ✅ (2026-12-06) Proje iskeleti: `asistan/` paketi, config doğrulama, yol güvenliği, yedek, işlem logu, MockLLM, pytest.
-2. **SIRADAKİ:** Ollama istemcisi + tool-calling döngüsü (araç çağır → sonucu modele ver → cevap). Model tool-calling'de hata yaparsa yeniden deneme/düzeltme.
-3. Araçlar: dosya_listele, dosya_ara, dosya_oku (txt/md/pdf/docx/xlsx), dosya_tasi, klasor_duzen_onerisi (önce öneri, onayla uygula).
+2. ✅ (2026-12-07) Ollama istemcisi + araç döngüsü (argüman doğrulama, hata düzeltme, adım/hata sınırı, metin içi tool-call yakalama). Gerçek modelle PC'de test edilmedi.
+3. **SIRADAKİ:** Dosya araçları (`asistan/araclar/dosya.py`): dosya_listele, dosya_ara, dosya_oku (txt/md/pdf/docx/xlsx), dosya_tasi, klasor_duzen_onerisi (önce öneri, onayla uygula), sil_istegi (= _silinecek klasörüne taşı). Taşımada hedef varsa ezme, yedek + log. Hepsi guvenli_yol() üzerinden.
 4. Notlar: not_ekle, notlari_ara, gunluk_ozet, haftalik_ozet (SQLite + Markdown dışa aktarım).
 5. Word: docx_olustur, docx_ozetle. Excel: xlsx_oku, xlsx_analiz, xlsx_olustur (formüllerle).
 6. Hesap aracı: güvenli Python ifade değerlendirici + birim/alan/hacim yardımcıları; koordinat dönüşümleri (pyproj) bonus.
