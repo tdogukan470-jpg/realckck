@@ -1,0 +1,550 @@
+"""Dosya araçları: listele, ara, oku, taşı, silme isteği (= _silinecek'e taşı), klasör düzeni.
+
+Güvenlik (değiştirilemez):
+- Her yol guvenli_yol() üzerinden geçer: sadece izinli klasörler, asistanın kendi klasörü kapalı.
+- DOSYA SİLME YOK. Bu modülde os.remove / unlink / rmtree çağrısı yoktur; "sil" isteği
+  dosyayı izinli kökteki `_silinecek` klasörüne taşır ve nereden geldiğini kayda yazar.
+- Taşımada hedef varsa ezilmez; ada _1, _2 eklenir.
+- Kısayollar (symlink/junction) gezinmede izlenmez ve listelenmez.
+- Her değişiklik işlem loguna yazılır.
+
+Linux'ta pytest ile test edildi; Windows PC'de test EDİLMEDİ.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import json
+import os
+import shutil
+import stat
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Iterator
+
+from ..config import Ayarlar
+from ..guvenlik import IzinHatasi, _coz, guvenli_yol, icinde_mi
+from ..islem_log import islem_kaydet
+from .kayit import Arac
+
+AZAMI_OKUMA_BAYT = 50 * 1024 * 1024  # 50 MB üstü dosyalar okunmaz
+AZAMI_METIN = 20000  # dosya_oku en fazla bu kadar karakter döndürür
+AZAMI_ICERIK_ARAMA_BAYT = 2 * 1024 * 1024  # içerikte aramada 2 MB üstü metin dosyası atlanır
+AZAMI_GEZINTI = 50000  # bir aramada en fazla bu kadar öğeye bakılır
+SILINECEK_KAYIT = "_kayit.jsonl"
+
+METIN_UZANTILARI = {".txt", ".md", ".csv", ".log", ".json", ".ini", ".xml", ".yaml", ".yml", ".py", ".bat"}
+OKUNABILIR = METIN_UZANTILARI | {".pdf", ".docx", ".xlsx", ".xlsm"}
+
+# Windows'un kendi klasörleri: gezinmede atlanır.
+SISTEM_ADLARI = {"$recycle.bin", "system volume information", "recycler", "$windows.~bt", "$windows.~ws"}
+
+KATEGORILER: dict[str, set[str]] = {
+    "Belgeler": {".doc", ".docx", ".odt", ".rtf", ".txt", ".md"},
+    "PDF": {".pdf"},
+    "Tablolar": {".xls", ".xlsx", ".xlsm", ".ods", ".csv"},
+    "Sunumlar": {".ppt", ".pptx", ".odp"},
+    "Resimler": {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".heic", ".tif", ".tiff"},
+    "Videolar": {".mp4", ".mkv", ".avi", ".mov", ".wmv"},
+    "Muzik": {".mp3", ".wav", ".flac", ".m4a", ".ogg"},
+    "Arsivler": {".zip", ".rar", ".7z", ".tar", ".gz"},
+    "Cizimler": {".dwg", ".dxf", ".ncz", ".kml", ".kmz", ".shp", ".netcad"},
+    "Kurulumlar": {".exe", ".msi"},
+}
+
+_TR_DONUSUM = str.maketrans(
+    {"İ": "i", "I": "i", "ı": "i", "Ç": "c", "ç": "c", "Ğ": "g", "ğ": "g",
+     "Ö": "o", "ö": "o", "Ş": "s", "ş": "s", "Ü": "u", "ü": "u"}
+)
+
+
+def sadelestir(metin: str) -> str:
+    """Aramada büyük/küçük harf ve Türkçe karakter farkını yok say: 'ÖDEV' ~ 'odev', 'İş' ~ 'is'."""
+    return metin.translate(_TR_DONUSUM).lower()
+
+
+# ---------------------------------------------------------------- yardımcılar
+
+
+def _yasakli_mi(yol: Path, ayarlar: Ayarlar) -> bool:
+    s = str(yol)
+    return any(icinde_mi(s, str(_coz(y))) for y in ayarlar.yasakli_klasorler)
+
+
+def _gizli_mi(giris: os.DirEntry) -> bool:
+    ad = giris.name
+    if ad.lower() in SISTEM_ADLARI or ad.startswith(".") or ad.lower() == "desktop.ini":
+        return True
+    try:
+        nitelik = getattr(giris.stat(follow_symlinks=False), "st_file_attributes", 0)
+    except OSError:
+        return True
+    gizli = getattr(stat, "FILE_ATTRIBUTE_HIDDEN", 2) | getattr(stat, "FILE_ATTRIBUTE_SYSTEM", 4)
+    return bool(nitelik & gizli)
+
+
+def _kisayol_mi(giris: os.DirEntry) -> bool:
+    try:
+        if giris.is_symlink():
+            return True
+        # Windows junction'ları is_symlink() ile görünmeyebilir.
+        return bool(getattr(os.path, "isjunction", lambda _: False)(giris.path))
+    except OSError:
+        return True
+
+
+def _boyut_metni(bayt: int) -> str:
+    for birim in ("B", "KB", "MB", "GB"):
+        if bayt < 1024 or birim == "GB":
+            return f"{bayt:.0f} {birim}" if birim == "B" else f"{bayt:.1f} {birim}"
+        bayt /= 1024
+    return f"{bayt} B"
+
+
+def _bilgi(p: Path, st: os.stat_result | None = None) -> dict:
+    st = st or p.stat()
+    klasor = stat.S_ISDIR(st.st_mode)
+    d = {
+        "ad": p.name,
+        "yol": str(p),
+        "tur": "klasor" if klasor else "dosya",
+        "degistirilme": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"),
+    }
+    if not klasor:
+        d["boyut"] = _boyut_metni(st.st_size)
+    return d
+
+
+def _gez(kok: Path, ayarlar: Ayarlar, derinlik: int, gizli_dahil: bool = False) -> Iterator[tuple[Path, os.DirEntry, int]]:
+    """Klasörü derinlik sınırıyla gezer; kısayolları, yasaklı ve sistem klasörlerini atlar."""
+    yigin: list[tuple[Path, int]] = [(kok, 0)]
+    while yigin:
+        klasor, d = yigin.pop()
+        try:
+            girisler = sorted(os.scandir(klasor), key=lambda g: g.name.lower())
+        except (PermissionError, FileNotFoundError, NotADirectoryError, OSError):
+            continue
+        alt_klasorler = []
+        for g in girisler:
+            if _kisayol_mi(g) or (not gizli_dahil and _gizli_mi(g)):
+                continue
+            p = Path(g.path)
+            if _yasakli_mi(p, ayarlar):
+                continue
+            yield p, g, d
+            try:
+                if g.is_dir(follow_symlinks=False) and d + 1 < derinlik:
+                    alt_klasorler.append((p, d + 1))
+            except OSError:
+                continue
+        yigin.extend(reversed(alt_klasorler))
+
+
+def _klasor_olmali(p: Path) -> None:
+    if not p.exists():
+        raise FileNotFoundError(2, "Klasör yok", str(p))
+    if not p.is_dir():
+        raise NotADirectoryError(f"Bu bir klasör değil: {p}")
+
+
+def _bos_ad(hedef: Path) -> Path:
+    """Hedef varsa ezmemek için 'ad_1.uzanti', 'ad_2.uzanti'... dener."""
+    if not hedef.exists():
+        return hedef
+    for i in range(1, 10000):
+        aday = hedef.with_name(f"{hedef.stem}_{i}{hedef.suffix}")
+        if not aday.exists():
+            return aday
+    raise FileExistsError(f"Boş ad bulunamadı: {hedef}")
+
+
+def _izinli_kok(p: Path, ayarlar: Ayarlar) -> Path:
+    """Yolu içeren en derin izinli klasör."""
+    adaylar = [_coz(k) for k in ayarlar.izinli_klasorler if icinde_mi(str(p), str(_coz(k)))]
+    if not adaylar:
+        raise IzinHatasi(f"İzinli klasörlerin dışında: {p}")
+    return max(adaylar, key=lambda k: len(str(k)))
+
+
+def _silinecek_mi(p: Path, ayarlar: Ayarlar) -> bool:
+    ad = ayarlar.silinecek_klasor_adi.lower()
+    return any(parca.lower() == ad for parca in p.parts)
+
+
+# ---------------------------------------------------------------- okuma araçları
+
+
+def dosya_listele(ayarlar: Ayarlar, yol: str, gizli_dahil: bool = False, azami: int = 200) -> dict:
+    p = guvenli_yol(yol, ayarlar)
+    _klasor_olmali(p)
+    ogeler = []
+    toplam = 0
+    for alt, giris, _ in _gez(p, ayarlar, derinlik=1, gizli_dahil=gizli_dahil):
+        toplam += 1
+        if len(ogeler) < azami:
+            try:
+                ogeler.append(_bilgi(alt, giris.stat(follow_symlinks=False)))
+            except OSError:
+                continue
+    ogeler.sort(key=lambda o: (o["tur"] != "klasor", o["ad"].lower()))
+    return {"klasor": str(p), "toplam": toplam, "gosterilen": len(ogeler), "ogeler": ogeler}
+
+
+def _metin_dosyasi_oku(p: Path) -> str:
+    ham = p.read_bytes()
+    # Türkçe Windows'ta eski dosyalar çoğunlukla cp1254 (Windows-1254) kodludur.
+    for kodlama in ("utf-8-sig", "cp1254"):
+        try:
+            return ham.decode(kodlama)
+        except UnicodeDecodeError:
+            continue
+    return ham.decode("utf-8", errors="replace")
+
+
+def _pdf_oku(p: Path) -> tuple[str, dict]:
+    from pypdf import PdfReader
+
+    okuyucu = PdfReader(str(p))
+    if okuyucu.is_encrypted:
+        try:
+            okuyucu.decrypt("")
+        except Exception as e:
+            raise ValueError("PDF şifreli, okunamadı.") from e
+    parcalar = []
+    for i, sayfa in enumerate(okuyucu.pages, 1):
+        metin = (sayfa.extract_text() or "").strip()
+        if metin:
+            parcalar.append(f"--- Sayfa {i} ---\n{metin}")
+        if sum(len(x) for x in parcalar) > AZAMI_METIN:
+            break
+    ek = {"sayfa_sayisi": len(okuyucu.pages)}
+    if not parcalar:
+        ek["uyari"] = "PDF'te metin bulunamadı (taranmış/resim PDF olabilir; OCR yok)."
+    return "\n\n".join(parcalar), ek
+
+
+def _docx_oku(p: Path) -> tuple[str, dict]:
+    import docx
+
+    belge = docx.Document(str(p))
+    satirlar = [par.text for par in belge.paragraphs if par.text.strip()]
+    for t_no, tablo in enumerate(belge.tables, 1):
+        satirlar.append(f"--- Tablo {t_no} ---")
+        for satir in tablo.rows:
+            hucreler = []
+            for h in satir.cells:
+                m = h.text.strip()
+                if not hucreler or hucreler[-1] != m:  # birleşik hücre tekrarını at
+                    hucreler.append(m)
+            satirlar.append(" | ".join(hucreler))
+    return "\n".join(satirlar), {"paragraf": len(belge.paragraphs), "tablo": len(belge.tables)}
+
+
+def _xlsx_oku(p: Path, azami_satir: int = 200) -> tuple[str, dict]:
+    import openpyxl
+
+    kitap = openpyxl.load_workbook(str(p), read_only=True, data_only=True)
+    try:
+        parcalar = []
+        sayfalar = []
+        for sayfa in kitap.worksheets:
+            sayfalar.append(sayfa.title)
+            satirlar = [f"--- Sayfa: {sayfa.title} ---"]
+            for i, satir in enumerate(sayfa.iter_rows(values_only=True)):
+                if i >= azami_satir:
+                    satirlar.append(f"...[ilk {azami_satir} satır gösterildi]")
+                    break
+                if all(v is None for v in satir):
+                    continue
+                satirlar.append(" | ".join("" if v is None else str(v) for v in satir).rstrip(" |"))
+            parcalar.append("\n".join(satirlar))
+        # data_only: formüllerin son kaydedilmiş değeri okunur; Excel'de hiç açılmamış dosyada boş olabilir.
+        return "\n\n".join(parcalar), {"sayfalar": sayfalar}
+    finally:
+        kitap.close()
+
+
+def dosya_oku(ayarlar: Ayarlar, yol: str, baslangic: int = 0) -> dict:
+    p = guvenli_yol(yol, ayarlar)
+    if not p.exists():
+        raise FileNotFoundError(2, "Dosya yok", str(p))
+    if p.is_dir():
+        raise IsADirectoryError(f"Bu bir klasör; içeriği için dosya_listele kullan: {p}")
+    boyut = p.stat().st_size
+    if boyut > AZAMI_OKUMA_BAYT:
+        raise ValueError(f"Dosya çok büyük ({_boyut_metni(boyut)}); en fazla {_boyut_metni(AZAMI_OKUMA_BAYT)} okunur.")
+    uz = p.suffix.lower()
+    ek: dict[str, Any] = {}
+    if uz in METIN_UZANTILARI:
+        metin = _metin_dosyasi_oku(p)
+    elif uz == ".pdf":
+        metin, ek = _pdf_oku(p)
+    elif uz == ".docx":
+        metin, ek = _docx_oku(p)
+    elif uz in (".xlsx", ".xlsm"):
+        metin, ek = _xlsx_oku(p)
+    elif uz in (".doc", ".xls"):
+        raise ValueError(f"Eski {uz} biçimi okunamıyor; dosyayı Word/Excel'de açıp {uz}x olarak kaydet.")
+    else:
+        raise ValueError(f"Bu tür okunamıyor: {uz or '(uzantısız)'}. Okunabilenler: {', '.join(sorted(OKUNABILIR))}")
+    baslangic = max(0, baslangic)
+    parca = metin[baslangic : baslangic + AZAMI_METIN]
+    sonuc = {
+        "yol": str(p),
+        "tur": uz.lstrip("."),
+        "toplam_karakter": len(metin),
+        "metin": parca,
+        **ek,
+    }
+    if baslangic + AZAMI_METIN < len(metin):
+        sonuc["devami_var"] = True
+        sonuc["sonraki_baslangic"] = baslangic + AZAMI_METIN
+    return sonuc
+
+
+def dosya_ara(
+    ayarlar: Ayarlar,
+    klasor: str,
+    ad: str = "",
+    uzanti: str = "",
+    icerik: str = "",
+    derinlik: int = 6,
+    azami: int = 50,
+) -> dict:
+    """Ada (parça ya da * ? deseni), uzantıya ve/veya metin dosyası içeriğine göre arar."""
+    kok = guvenli_yol(klasor, ayarlar)
+    _klasor_olmali(kok)
+    if not (ad.strip() or uzanti.strip() or icerik.strip()):
+        raise ValueError("En az birini ver: ad, uzanti ya da icerik.")
+    derinlik = min(max(derinlik, 1), 20)
+    azami = min(max(azami, 1), 500)
+    ad_s = sadelestir(ad.strip())
+    desenli = any(c in ad_s for c in "*?")
+    uzantilar = {
+        ("." + u.strip().lstrip(".")).lower() for u in uzanti.replace(";", ",").split(",") if u.strip()
+    }
+    icerik_s = sadelestir(icerik.strip())
+
+    bulunanlar = []
+    bakilan = 0
+    yarim_kaldi = False
+    for p, giris, _ in _gez(kok, ayarlar, derinlik):
+        bakilan += 1
+        if bakilan > AZAMI_GEZINTI:
+            yarim_kaldi = True
+            break
+        try:
+            klasor_mu = giris.is_dir(follow_symlinks=False)
+        except OSError:
+            continue
+        if klasor_mu and (uzantilar or icerik_s):
+            continue
+        if _silinecek_mi(p.relative_to(kok), ayarlar):
+            continue
+        ad_kucuk = sadelestir(p.name)
+        if ad_s:
+            if desenli and not fnmatch.fnmatchcase(ad_kucuk, ad_s):
+                continue
+            if not desenli and ad_s not in ad_kucuk:
+                continue
+        if uzantilar and p.suffix.lower() not in uzantilar:
+            continue
+        eslesen_satir = None
+        if icerik_s:
+            if p.suffix.lower() not in METIN_UZANTILARI:
+                continue
+            try:
+                if giris.stat().st_size > AZAMI_ICERIK_ARAMA_BAYT:
+                    continue
+                for satir in _metin_dosyasi_oku(p).splitlines():
+                    if icerik_s in sadelestir(satir):
+                        eslesen_satir = satir.strip()[:200]
+                        break
+            except OSError:
+                continue
+            if eslesen_satir is None:
+                continue
+        try:
+            b = _bilgi(p, giris.stat(follow_symlinks=False))
+        except OSError:
+            continue
+        if eslesen_satir is not None:
+            b["eslesen_satir"] = eslesen_satir
+        bulunanlar.append(b)
+        if len(bulunanlar) >= azami:
+            yarim_kaldi = True
+            break
+    sonuc = {"klasor": str(kok), "bulunan": len(bulunanlar), "sonuclar": bulunanlar}
+    if icerik_s:
+        sonuc["not"] = "İçerik araması sadece metin dosyalarında (txt, md, csv...) yapılır; Word/PDF/Excel için dosya_oku kullan."
+    if yarim_kaldi:
+        sonuc["uyari"] = "Sınır doldu, tüm sonuçlar gösterilmedi; aramayı daralt."
+    return sonuc
+
+
+# ---------------------------------------------------------------- değiştiren araçlar
+
+
+def _tasi(kaynak: Path, hedef: Path, ayarlar: Ayarlar, islem: str, **detay) -> Path:
+    """İç taşıma: hedef ezilmez, üst klasörler açılır, loglanır. İki yol da önceden denetlenmiş olmalı."""
+    hedef = _bos_ad(hedef)
+    hedef.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(kaynak), str(hedef))
+    islem_kaydet(ayarlar, islem, kaynak=kaynak, hedef=hedef, **detay)
+    return hedef
+
+
+def dosya_tasi(ayarlar: Ayarlar, kaynak: str, hedef: str) -> dict:
+    """Dosya ya da klasörü taşır / yeniden adlandırır. Hedef var olan bir klasörse içine taşır."""
+    k = guvenli_yol(kaynak, ayarlar)
+    if not k.exists():
+        raise FileNotFoundError(2, "Kaynak yok", str(k))
+    h = guvenli_yol(hedef, ayarlar)
+    if h.is_dir():
+        h = h / k.name
+        guvenli_yol(h, ayarlar)
+    if k in [_coz(x) for x in ayarlar.izinli_klasorler]:
+        raise IzinHatasi(f"İzinli kök klasörün kendisi taşınamaz: {k}")
+    if os.path.normcase(str(h)) == os.path.normcase(str(k)):
+        raise ValueError("Kaynak ve hedef aynı.")
+    if k.is_dir() and icinde_mi(str(h), str(k)):
+        raise ValueError("Klasör kendi içine taşınamaz.")
+    if _silinecek_mi(h, ayarlar) and not _silinecek_mi(k, ayarlar):
+        raise ValueError("_silinecek klasörüne taşımak için dosya_sil_istegi aracını kullan.")
+    istenen = h
+    gercek = _tasi(k, h, ayarlar, "dosya_tasi")
+    sonuc = {"kaynak": str(k), "hedef": str(gercek)}
+    if gercek != istenen:
+        sonuc["not"] = f"Hedefte aynı adlı dosya vardı, ezilmedi; yeni ad verildi: {gercek.name}"
+    return sonuc
+
+
+def dosya_sil_istegi(ayarlar: Ayarlar, yol: str, neden: str = "") -> dict:
+    """Silme YOK: dosyayı izinli kökteki _silinecek klasörüne, aynı alt yol yapısıyla taşır."""
+    p = guvenli_yol(yol, ayarlar)
+    if not p.exists():
+        raise FileNotFoundError(2, "Dosya yok", str(p))
+    kok = _izinli_kok(p, ayarlar)
+    if p == kok:
+        raise IzinHatasi(f"İzinli kök klasörün kendisi kaldırılamaz: {p}")
+    if _silinecek_mi(p.relative_to(kok), ayarlar):
+        raise ValueError("Bu zaten _silinecek klasöründe. Kalıcı silmeyi Doğukan kendisi yapar.")
+    cop = kok / ayarlar.silinecek_klasor_adi
+    hedef = cop / p.relative_to(kok)
+    guvenli_yol(hedef, ayarlar)
+    gercek = _tasi(p, hedef, ayarlar, "dosya_sil_istegi", neden=neden)
+    # Geri almak için: nereden nereye taşındığının kaydı _silinecek içinde de tutulur.
+    with open(cop / SILINECEK_KAYIT, "a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"zaman": datetime.now().isoformat(timespec="seconds"),
+                            "asil_yer": str(p), "simdiki_yer": str(gercek), "neden": neden},
+                           ensure_ascii=False) + "\n")
+    return {
+        "asil_yer": str(p),
+        "simdiki_yer": str(gercek),
+        "mesaj": f"Silinmedi; {cop} klasörüne taşındı. Kalıcı silmeyi kullanıcı kendisi yapar.",
+    }
+
+
+def _kategori(p: Path) -> str:
+    uz = p.suffix.lower()
+    for ad, uzantilar in KATEGORILER.items():
+        if uz in uzantilar:
+            return ad
+    return "Diger"
+
+
+def _duzen_plani(ayarlar: Ayarlar, yol: str, yontem: str) -> tuple[Path, list[dict]]:
+    kok = guvenli_yol(yol, ayarlar)
+    _klasor_olmali(kok)
+    plan = []
+    for p, giris, _ in _gez(kok, ayarlar, derinlik=1):
+        try:
+            if not giris.is_file(follow_symlinks=False):
+                continue
+            st = giris.stat(follow_symlinks=False)
+        except OSError:
+            continue
+        if p.name == SILINECEK_KAYIT:
+            continue
+        if yontem == "tarih":
+            alt = datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m")
+        else:
+            alt = _kategori(p)
+        plan.append({"dosya": p.name, "kaynak": str(p), "hedef": str(kok / alt / p.name), "klasor": alt})
+    return kok, plan
+
+
+def klasor_duzen_onerisi(ayarlar: Ayarlar, yol: str, yontem: str = "tur") -> dict:
+    """SADECE öneri: klasördeki (alt klasörler hariç) dosyaları türe ya da aya göre gruplama planı. Hiçbir şey taşımaz."""
+    kok, plan = _duzen_plani(ayarlar, yol, yontem)
+    ozet = Counter(o["klasor"] for o in plan)
+    return {
+        "klasor": str(kok),
+        "yontem": yontem,
+        "tasinacak_dosya": len(plan),
+        "ozet": dict(sorted(ozet.items())),
+        "plan": plan[:100],
+        "not": "Hiçbir şey taşınmadı. Kullanıcı onaylarsa klasor_duzenle_uygula aynı yöntemle çağrılır.",
+    }
+
+
+def klasor_duzenle_uygula(ayarlar: Ayarlar, yol: str, yontem: str = "tur") -> dict:
+    """Öneriyi uygular (planı yeniden hesaplar). Ezme yok; her taşıma loglanır."""
+    kok, plan = _duzen_plani(ayarlar, yol, yontem)
+    tasinan, hatalar = [], []
+    for o in plan:
+        try:
+            hedef = guvenli_yol(o["hedef"], ayarlar)
+            gercek = _tasi(Path(o["kaynak"]), hedef, ayarlar, "klasor_duzenle", yontem=yontem)
+            tasinan.append({"dosya": o["dosya"], "hedef": str(gercek)})
+        except Exception as e:  # bir dosyanın hatası diğerlerini durdurmasın
+            hatalar.append({"dosya": o["dosya"], "hata": f"{type(e).__name__}: {e}"})
+    return {"klasor": str(kok), "tasinan": len(tasinan), "hatali": len(hatalar),
+            "ayrinti": tasinan[:100], "hatalar": hatalar}
+
+
+# ---------------------------------------------------------------- kayıt
+
+
+def _sema(ozellikler: dict, zorunlu: list[str]) -> dict:
+    return {"type": "object", "properties": ozellikler, "required": zorunlu}
+
+
+_YOL = {"type": "string", "description": "Tam yol, örn. D:\\Belgeler"}
+
+
+def dosya_araclari() -> list[Arac]:
+    return [
+        Arac("dosya_listele", "Bir klasörün içindekileri (dosya ve klasörler) listeler.", dosya_listele,
+             _sema({"yol": _YOL, "gizli_dahil": {"type": "boolean"}, "azami": {"type": "integer"}}, ["yol"])),
+        Arac("dosya_ara",
+             "Klasörde ve alt klasörlerinde dosya arar: ada göre (parça ya da *.pdf gibi desen), uzantıya göre "
+             "(örn. 'pdf,docx') ya da metin dosyalarının içeriğine göre. Büyük/küçük harf ve Türkçe karakter farkı önemsizdir.",
+             dosya_ara,
+             _sema({"klasor": _YOL, "ad": {"type": "string"}, "uzanti": {"type": "string"},
+                    "icerik": {"type": "string"}, "derinlik": {"type": "integer"}, "azami": {"type": "integer"}},
+                   ["klasor"])),
+        Arac("dosya_oku", "Dosyanın metnini okur: txt, md, csv, pdf, docx, xlsx. Uzun dosyada devamı için baslangic ver.",
+             dosya_oku,
+             _sema({"yol": {"type": "string", "description": "Tam dosya yolu"}, "baslangic": {"type": "integer"}}, ["yol"])),
+        Arac("dosya_tasi",
+             "Dosya/klasör taşır veya yeniden adlandırır. Hedef var olan klasörse içine taşır. Hedefte aynı ad varsa ezmez, _1 ekler.",
+             dosya_tasi,
+             _sema({"kaynak": {"type": "string"}, "hedef": {"type": "string"}}, ["kaynak", "hedef"]),
+             degistirir=True),
+        Arac("dosya_sil_istegi",
+             "Kullanıcı silmek isterse bunu kullan. Dosya SİLİNMEZ, _silinecek klasörüne taşınır.",
+             dosya_sil_istegi,
+             _sema({"yol": {"type": "string"}, "neden": {"type": "string"}}, ["yol"]),
+             degistirir=True),
+        Arac("klasor_duzen_onerisi",
+             "Klasördeki dosyaları türe (tur) ya da aya (tarih) göre alt klasörlere ayırma ÖNERİSİ hazırlar. Hiçbir şey taşımaz.",
+             klasor_duzen_onerisi,
+             _sema({"yol": _YOL, "yontem": {"type": "string", "enum": ["tur", "tarih"]}}, ["yol"])),
+        Arac("klasor_duzenle_uygula",
+             "klasor_duzen_onerisi'ndeki planı uygular. SADECE kullanıcı öneriyi gördükten ve onayladıktan sonra çağır.",
+             klasor_duzenle_uygula,
+             _sema({"yol": _YOL, "yontem": {"type": "string", "enum": ["tur", "tarih"]}}, ["yol"]),
+             degistirir=True),
+    ]

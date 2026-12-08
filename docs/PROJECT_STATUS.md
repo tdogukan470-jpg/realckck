@@ -22,7 +22,16 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Araç sonucu modele en fazla 6000 karakter gönderilir (bağlam taşmasın).
 - Her araç çağrısı `arac:<ad>` olarak işlem loguna yazılır.
 
-## Durum (2026-12-07 sonu)
+## Dosya araçları kararları (2026-12-08)
+- 7 araç: dosya_listele, dosya_ara, dosya_oku, dosya_tasi, dosya_sil_istegi, klasor_duzen_onerisi, klasor_duzenle_uygula.
+- Silme yok: `dosya_sil_istegi`, dosyayı izinli kökteki `_silinecek\` altına **aynı alt yol yapısıyla** taşır (örn. `D:\Belgeler\a.txt` → `D:\_silinecek\Belgeler\a.txt`) ve `_silinecek\_kayit.jsonl`'a asıl yerini yazar (geri alma için). `_silinecek` içindekiler aramada çıkmaz; ikinci kez "silinemez". Modülde silme fonksiyonu çağrılmadığı AST taramalı testle denetlenir.
+- Taşımada hedef ezilmez (`_1`, `_2` eki); bu yüzden taşımada yedek gerekmez. Üst klasörler otomatik açılır. Farklı sürücüler arası taşımada `shutil.move` kopyalayıp kaynağı kaldırır (normal taşıma davranışı).
+- Gezinme: kısayol/junction izlenmez ve listelenmez; gizli/sistem dosyaları (`$RECYCLE.BIN`, `System Volume Information`, gizli nitelikli) atlanır; D:\Asistan listede/aramada görünmez. Aramada en fazla 50.000 öğeye bakılır, derinlik ≤ 20.
+- Arama Türkçe karakter ve büyük/küçük harf duyarsız ("odev" → "Ödev Notları.txt"). İçerik araması sadece metin dosyalarında (≤ 2 MB).
+- Okuma: txt/md/csv... (UTF-8, BOM, yoksa cp1254), PDF (pypdf; taranmış PDF'te OCR yok, uyarı döner), DOCX (paragraf + tablolar), XLSX (openpyxl, sayfa başına ilk 200 satır; formüllerin son kaydedilmiş değeri). Tek seferde 20.000 karakter, `baslangic` ile devamı. Eski .doc/.xls okunmaz. 50 MB üstü okunmaz.
+- Klasör düzeni iki adım: `klasor_duzen_onerisi` hiçbir şey taşımaz; `klasor_duzenle_uygula` aynı planı yeniden hesaplayıp uygular (model büyük liste taşımak zorunda kalmaz). Sadece üst seviyedeki dosyalar, alt klasörlere dokunulmaz. Onay butonu arayüzle (madde 7) gelecek; şimdilik onay sadece sistem talimatına/araç açıklamasına dayanıyor.
+
+## Durum (2026-12-08 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -33,6 +42,7 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 | `asistan/araclar/kayit.py` (araç kaydı + argüman doğrulama) | Yazıldı | pytest |
 | `asistan/ajan.py` (araç döngüsü) | Yazıldı | pytest (MockLLM); **gerçek modelle test edilmedi** |
 | `scripts/ollama_dene.py` (PC duman testi) | Yazıldı | Bulutta yalnızca "Ollama yok" yolu denendi; PC'de test edilmedi |
-| Gerçek araçlar (dosya, not, Word, Excel, hesap), arayüz, kur.bat | Yok | — |
+| `asistan/araclar/dosya.py` (7 dosya aracı) | Yazıldı | pytest 36 test (Linux; PDF/DOCX/XLSX gerçek dosyalarla); **Windows PC'de test edilmedi** (junction, gizli nitelik, cp1254, büyük/küçük harf yolları) |
+| Not, Word/Excel oluşturma, hesap araçları, arayüz, kur.bat | Yok | — |
 
-Toplam: 84 pytest testi geçiyor (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+Toplam: 120 pytest testi geçiyor (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
