@@ -25,3 +25,8 @@ Dosyayı Not Defteri ile düzenlerken **UTF-8** olarak kaydet (Türkçe karakter
    - `Ollama'ya bağlanılamadı` → Ollama açık değil (görev çubuğunda lama simgesi olmalı).
    - `yüklü değil` → yukarıdaki `ollama pull` komutunu çalıştır.
    - `BAŞARISIZ` → model araç çağırmada zayıf; `config.yaml`'da başka model dene.
+
+## Verilerin yeri (bilgi)
+- Notlar ve günlük: `D:\Asistan\veri\notlar.db` (tek dosya; yedeklemek için bu dosyayı kopyalamak yeterli).
+- Notların Markdown dökümü: `D:\Asistan\veri\disa_aktarim\` (asistana "bu ayın notlarını dışa aktar" deyince oluşur).
+- İşlem geçmişi: `D:\Asistan\logs\islem_gecmisi.jsonl`. Üzerine yazılan dosyaların yedekleri: `D:\Asistan\yedekler\`.

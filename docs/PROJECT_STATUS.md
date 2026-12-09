@@ -31,7 +31,17 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Okuma: txt/md/csv... (UTF-8, BOM, yoksa cp1254), PDF (pypdf; taranmış PDF'te OCR yok, uyarı döner), DOCX (paragraf + tablolar), XLSX (openpyxl, sayfa başına ilk 200 satır; formüllerin son kaydedilmiş değeri). Tek seferde 20.000 karakter, `baslangic` ile devamı. Eski .doc/.xls okunmaz. 50 MB üstü okunmaz.
 - Klasör düzeni iki adım: `klasor_duzen_onerisi` hiçbir şey taşımaz; `klasor_duzenle_uygula` aynı planı yeniden hesaplayıp uygular (model büyük liste taşımak zorunda kalmaz). Sadece üst seviyedeki dosyalar, alt klasörlere dokunulmaz. Onay butonu arayüzle (madde 7) gelecek; şimdilik onay sadece sistem talimatına/araç açıklamasına dayanıyor.
 
-## Durum (2026-12-08 sonu)
+## Not/günlük kararları (2026-12-09)
+- Depolama: `D:\Asistan\veri\notlar.db` (SQLite, Python'la gelir). Notlar asistanın kendi klasöründe; dosya araçları oraya erişemez.
+- 7 araç: not_ekle, notlari_ara, not_guncelle, not_arsivle, gunluk_ozet, haftalik_ozet, notlari_disa_aktar. `asistan.araclar.tum_araclar()` dosya + not araçlarının hepsini verir.
+- Silme yok: `not_arsivle` notu gizler, geri alınabilir. Modülde `DELETE FROM`/`DROP TABLE`/remove/unlink olmadığı AST testiyle denetlenir.
+- `not_guncelle` önce eski hâli `not_gecmisi` tablosuna yazar (yedek). `ekle=true` metni sona ekler.
+- Tarih: 'bugün', 'dün', 'yarın', `2026-12-09`, `09.12.2026`, `9/12/2026`. Anlaşılmazsa modele Türkçe hata döner ("geçen salı" gibi göreli ifadeler desteklenmiyor).
+- Arama: bütün kelimeler geçmeli, Türkçe karakter/büyük harf duyarsız; `%` ve `_` kaçışlanır. Etiket: virgüllü liste + metindeki `#etiket`ler; Türkçe küçük harf (`İş` → `iş`; Python'un `lower()`'ı `İ`'yi bozduğu için ayrı fonksiyon).
+- Özetler: araç notları + etiket sayıları + o günkü asistan işlem sayıları (işlem logundan) döndürür; özet metnini model yazar. Modele en fazla 12.000 karakter not metni gider. Hafta = Pazartesi-Pazar.
+- Dışa aktarım: varsayılan bu ayın notları → `D:\Asistan\veri\disa_aktarim\notlar_<baş>_<bit>.md`, ya da izinli bir klasöre (guvenli_yol). UTF-8 BOM'lu (eski Not Defteri için). Dosya varsa önce yedeklenir.
+
+## Durum (2026-12-09 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -43,6 +53,7 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 | `asistan/ajan.py` (araç döngüsü) | Yazıldı | pytest (MockLLM); **gerçek modelle test edilmedi** |
 | `scripts/ollama_dene.py` (PC duman testi) | Yazıldı | Bulutta yalnızca "Ollama yok" yolu denendi; PC'de test edilmedi |
 | `asistan/araclar/dosya.py` (7 dosya aracı) | Yazıldı | pytest 36 test (Linux; PDF/DOCX/XLSX gerçek dosyalarla); **Windows PC'de test edilmedi** (junction, gizli nitelik, cp1254, büyük/küçük harf yolları) |
-| Not, Word/Excel oluşturma, hesap araçları, arayüz, kur.bat | Yok | — |
+| `asistan/araclar/notlar.py` (7 not/günlük aracı, SQLite) | Yazıldı | pytest 31 test (Linux; MockLLM ile döngü); **Windows PC'de ve gerçek modelle test edilmedi** |
+| Word/Excel oluşturma, hesap araçları, arayüz, kur.bat | Yok | — |
 
-Toplam: 120 pytest testi geçiyor (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+Toplam: 151 pytest testi geçiyor (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

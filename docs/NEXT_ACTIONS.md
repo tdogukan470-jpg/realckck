@@ -2,8 +2,8 @@
 1. ✅ (2026-12-06) Proje iskeleti: `asistan/` paketi, config doğrulama, yol güvenliği, yedek, işlem logu, MockLLM, pytest.
 2. ✅ (2026-12-07) Ollama istemcisi + araç döngüsü (argüman doğrulama, hata düzeltme, adım/hata sınırı, metin içi tool-call yakalama). Gerçek modelle PC'de test edilmedi.
 3. ✅ (2026-12-08) Dosya araçları (`asistan/araclar/dosya.py`): dosya_listele, dosya_ara, dosya_oku (txt/md/pdf/docx/xlsx), dosya_tasi, klasor_duzen_onerisi (önce öneri, onayla uygula), sil_istegi (= _silinecek klasörüne taşı). Taşımada hedef varsa ezme, yedek + log. Hepsi guvenli_yol() üzerinden. Windows PC'de test edilmedi.
-4. **SIRADAKİ:** Notlar: not_ekle, notlari_ara, gunluk_ozet, haftalik_ozet (SQLite + Markdown dışa aktarım).
-5. Word: docx_olustur, docx_ozetle. Excel: xlsx_oku, xlsx_analiz, xlsx_olustur (formüllerle).
+4. ✅ (2026-12-09) Notlar (`asistan/araclar/notlar.py`, SQLite `D:\Asistan\veri\notlar.db`): not_ekle, notlari_ara, not_guncelle (eski hâl yedeklenir), not_arsivle (silme yok), gunluk_ozet, haftalik_ozet, notlari_disa_aktar (Markdown). `tum_araclar()` eklendi. Windows PC'de ve gerçek modelle test edilmedi.
+5. **SIRADAKİ:** Word: docx_olustur, docx_ozetle. Excel: xlsx_oku, xlsx_analiz, xlsx_olustur (formüllerle).
 6. Hesap aracı: güvenli Python ifade değerlendirici + birim/alan/hacim yardımcıları; koordinat dönüşümleri (pyproj) bonus.
 7. Web arayüz (Türkçe, sohbet + dosya sürükle-bırak + onay butonları).
 8. Uzun süreli hafıza: kullanıcı hakkında kalıcı notlar (yerel), her sohbette bağlam olarak.
