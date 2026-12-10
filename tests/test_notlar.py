@@ -27,6 +27,9 @@ class Saat:
 def saat(monkeypatch):
     s = Saat(datetime(2026, 12, 9, 14, 30, 0))  # Çarşamba
     monkeypatch.setattr(N, "_simdi", s)
+    # İşlem logu da aynı sahte saati kullanmalı; yoksa test gerçek tarihe bağlı olur (2026-12-10'da düştü).
+    from asistan import islem_log
+    monkeypatch.setattr(islem_log, "_simdi", s)
     return s
 
 

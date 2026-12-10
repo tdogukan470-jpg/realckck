@@ -41,7 +41,17 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Özetler: araç notları + etiket sayıları + o günkü asistan işlem sayıları (işlem logundan) döndürür; özet metnini model yazar. Modele en fazla 12.000 karakter not metni gider. Hafta = Pazartesi-Pazar.
 - Dışa aktarım: varsayılan bu ayın notları → `D:\Asistan\veri\disa_aktarim\notlar_<baş>_<bit>.md`, ya da izinli bir klasöre (guvenli_yol). UTF-8 BOM'lu (eski Not Defteri için). Dosya varsa önce yedeklenir.
 
-## Durum (2026-12-09 sonu)
+## Word/Excel kararları (2026-12-10)
+- 4 araç (`asistan/araclar/ofis.py`): docx_olustur, docx_ozetle, xlsx_analiz, xlsx_olustur. Düz okuma için `dosya_oku` zaten var (ayrı xlsx_oku yazılmadı).
+- Ezme yok: var olan dosyaya yeni ad (_1). `uzerine_yaz=true` → önce `yedekle()`, sonra yaz. Yazım geçici dosyaya yapılıp `os.replace` ile yerine konur. Hedef Excel/Word'de açıksa (Windows kilidi) içerik `ad_1.xlsx` olarak bırakılır ve Türkçe hata döner (Linux'ta taklitle test edildi).
+- docx_olustur: basit Markdown (`#`, `##`, `-`, `1.`, `**kalın**`) + isteğe bağlı tablo. Calibri 11.
+- docx_ozetle: başlıklar, kelime/tablo sayısı, en fazla 15.000 karakter metin; özeti model yazar, kesildiyse uyarı.
+- xlsx_olustur: sayfa listesi (ad, basliklar, satirlar, toplam_satiri). "1.234,56"→1234.56, "3,5"→3.5, "1.250"→1250 (Türkçe binlik), "09.12.2026"→tarih (DD.MM.YYYY), baştaki 0 korunur (telefon). Toplam satırı `=SUM()` formülü; aynı toplam Python'da Decimal ile kesin hesaplanıp sonuçta döner (openpyxl formül hesaplamaz).
+- Formül güvenliği: izin listesi (SUM, AVERAGE, IF, ROUND, SUMIF, VLOOKUP...); WEBSERVICE, HYPERLINK, INDIRECT, DDE (`|`), dış dosya (`[`), URL, başka sayfa (`!`) reddedilir.
+- xlsx_analiz: sütun başına tür (sayı/tarih/metin), toplam/ortalama/min/max (Decimal), boş, sık değerler; grup_sutun+deger_sutun ile gruba göre toplam. Sayfa/sütun adı eşleşmesi Türkçe karakter duyarsız. Sonucu kayıtlı olmayan formül hücrelerini sayar ve uyarır. En fazla 100.000 satır.
+- Sınırlar: 10 sayfa, 5000 satır, 50 sütun (oluşturmada).
+
+## Durum (2026-12-10 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -54,6 +64,7 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 | `scripts/ollama_dene.py` (PC duman testi) | Yazıldı | Bulutta yalnızca "Ollama yok" yolu denendi; PC'de test edilmedi |
 | `asistan/araclar/dosya.py` (7 dosya aracı) | Yazıldı | pytest 36 test (Linux; PDF/DOCX/XLSX gerçek dosyalarla); **Windows PC'de test edilmedi** (junction, gizli nitelik, cp1254, büyük/küçük harf yolları) |
 | `asistan/araclar/notlar.py` (7 not/günlük aracı, SQLite) | Yazıldı | pytest 31 test (Linux; MockLLM ile döngü); **Windows PC'de ve gerçek modelle test edilmedi** |
-| Word/Excel oluşturma, hesap araçları, arayüz, kur.bat | Yok | — |
+| `asistan/araclar/ofis.py` (4 Word/Excel aracı) | Yazıldı | pytest 55 test (Linux; python-docx/openpyxl ile gerçek dosya yazıp okuyarak); **Windows PC'de, gerçek Excel/Word'de açılarak ve gerçek modelle test edilmedi** |
+| Hesap aracı, arayüz, kur.bat | Yok | — |
 
-Toplam: 151 pytest testi geçiyor (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+Toplam: 206 pytest testi geçiyor (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

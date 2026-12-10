@@ -10,9 +10,14 @@ from typing import Any
 from .config import Ayarlar
 
 
+def _simdi() -> datetime:
+    """Testlerde monkeypatch ile değiştirilir."""
+    return datetime.now()
+
+
 def islem_kaydet(ayarlar: Ayarlar, islem: str, basarili: bool = True, **detay: Any) -> dict:
     kayit = {
-        "zaman": datetime.now().isoformat(timespec="seconds"),
+        "zaman": _simdi().isoformat(timespec="seconds"),
         "islem": islem,
         "basarili": basarili,
         **{k: (str(v) if isinstance(v, Path) else v) for k, v in detay.items()},
