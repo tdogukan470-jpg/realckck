@@ -51,7 +51,21 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - xlsx_analiz: sütun başına tür (sayı/tarih/metin), toplam/ortalama/min/max (Decimal), boş, sık değerler; grup_sutun+deger_sutun ile gruba göre toplam. Sayfa/sütun adı eşleşmesi Türkçe karakter duyarsız. Sonucu kayıtlı olmayan formül hücrelerini sayar ve uyarır. En fazla 100.000 satır.
 - Sınırlar: 10 sayfa, 5000 satır, 50 sütun (oluşturmada).
 
-## Durum (2026-12-10 sonu)
+## Hesap kararları (2026-12-11)
+- 5 araç (`asistan/araclar/hesap.py`): hesapla, birim_cevir, geometri, yuzde_hesapla, tarih_hesapla. Hiçbiri dosyaya dokunmaz (`degistirir=False`).
+- `hesapla`: `eval`/`exec` YOK (AST testiyle denetlenir). `ast.parse(mode="eval")` + izin listesi: sayılar, + - * / // % **, parantez, izinli fonksiyonlar, `pi`, `e`. Öznitelik, indeks, lambda, karşılaştırma, metin, ad=değer argüman reddedilir.
+- Kesinlik: dört işlem ve tam sayı üsleri `Fraction` ile (0,1+0,2 = 0,3 tam). Kök/trig/log/π float; sonuçta `kesin: false` + "Yaklaşık" notu. Tam kare kökler kesin (kok(2,25)=1,5). Devirli sonuçta `kesir` (örn. 1/3) da verilir.
+- Trigonometri DERECE ile (sin(30)=0,5); tam açılardaki kayan nokta gürültüsü temizlenir. `log` 10 tabanlı, `ln` doğal (okuldaki gibi). `yuvarla` okul usulü (2,5→3), Python'un bankacı yuvarlaması değil.
+- Yazım kolaylıkları: `×`, `÷`, `^`, `²`, `√`, `π`, baştaki `=`; önek yüzde `1500*%18` = 1500×0,18 (`10 % 3` mod olarak kalır). Türkçe ondalık (`3,5`, `1.234,56`) SADECE fonksiyon çağrısı olmayan ifadelerde çevrilir; fonksiyon içinde virgül argüman ayırıcıdır. Tek başına `1.250` = 1,25 (Python yazımı) — model nokta ile ondalık yazmaya yönlendirildi. Çevrilen ifade sonuçta `yorumlanan` olarak döner.
+- DoS sınırları: ifade ≤ 500 karakter, ≤ 300 AST düğümü, ara sonuç ≤ 14.000 bit (≈4200 basamak; Python'un int→metin sınırı 4300), üs ≤ 10.000, faktöriyel ≤ 1000. 30 basamaktan büyük sonuç bilimsel gösterimle ("9,33262×10^157") ve basamak sayısıyla döner.
+- Çıktı: `sayi` (JSON), `metin` (Türkçe biçim 1.234,56), `kesin`.
+- `birim_cevir`: kesin çarpanlar (Fraction). Dönüm = 1000 m² (yasal dekar; uyarıda eski dönüm notu). KB = 1024 bayt (Windows gibi; uyarı verilir). Galon = ABD galonu. "km/s" Türkçe alışkanlıkla km/saat sayılır (uyarı verilir). Sıcaklık C/F/K, mutlak sıfır altı reddedilir.
+- `geometri`: 12 şekil (kare, dikdörtgen, üçgen [taban-yükseklik ya da 3 kenar/Heron], daire, yamuk, paralelkenar, küp, dikdörtgen prizma, silindir, küre, koni, piramit); her sonuçla formül metni ve birim (m², m³).
+- `yuzde_hesapla`: yuzdesi, oran, degisim, ekle (zam/KDV), indir, dahilden_haric (KDV'siz tutar + KDV tutarı); para için `kurus_yuvarlamali` (2 basamak) de döner.
+- `tarih_hesapla`: fark (gün, hafta+gün, iş günü Pzt-Cum; resmi tatiller düşülmez) ve ekle (gün adıyla). Tarih ayrıştırma notlar modülündeki `tarih_coz` ile ortak.
+- Koordinat dönüşümü (pyproj) yapılmadı; NEXT_ACTIONS'ta bonus olarak bekliyor.
+
+## Durum (2026-12-11 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -65,6 +79,7 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 | `asistan/araclar/dosya.py` (7 dosya aracı) | Yazıldı | pytest 36 test (Linux; PDF/DOCX/XLSX gerçek dosyalarla); **Windows PC'de test edilmedi** (junction, gizli nitelik, cp1254, büyük/küçük harf yolları) |
 | `asistan/araclar/notlar.py` (7 not/günlük aracı, SQLite) | Yazıldı | pytest 31 test (Linux; MockLLM ile döngü); **Windows PC'de ve gerçek modelle test edilmedi** |
 | `asistan/araclar/ofis.py` (4 Word/Excel aracı) | Yazıldı | pytest 55 test (Linux; python-docx/openpyxl ile gerçek dosya yazıp okuyarak); **Windows PC'de, gerçek Excel/Word'de açılarak ve gerçek modelle test edilmedi** |
-| Hesap aracı, arayüz, kur.bat | Yok | — |
+| `asistan/araclar/hesap.py` (5 hesap aracı) | Yazıldı | pytest 176 test (Linux; güvenlik + ~10,5 milyon rastgele ifadeyle tarama; MockLLM ile hata-düzeltme döngüsü); **gerçek modelle test edilmedi** (modelin kafadan hesap yerine aracı seçtiği ölçülmedi) |
+| Arayüz, kur.bat, model seçimi | Yok | — |
 
-Toplam: 206 pytest testi geçiyor (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+Toplam: 382 pytest testi geçiyor (23 araç) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

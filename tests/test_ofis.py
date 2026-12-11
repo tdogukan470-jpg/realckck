@@ -297,7 +297,7 @@ def test_araclar_kayitli_ve_sema_gecerli():
     for ad in ("docx_olustur", "docx_ozetle", "xlsx_analiz", "xlsx_olustur"):
         assert ad in kayit
     assert kayit.al("xlsx_olustur").degistirir and not kayit.al("xlsx_analiz").degistirir
-    assert len(kayit) == 18
+    assert len(kayit) == 23  # 7 dosya + 7 not + 4 ofis + 5 hesap
 
 
 def test_dongu_excel_olustur_sonra_analiz(ay, b):
