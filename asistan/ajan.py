@@ -6,6 +6,9 @@
 - Bazı küçük modeller araç çağrısını tool_calls yerine metin olarak yazar
   (```json {...}``` ya da <tool_call>...</tool_call>); bu durum yakalanır.
 - Her araç çağrısı işlem loguna yazılır.
+- Onay: `onay_gerekli(arac)` True dönen (değişiklik yapan) araçlarda döngü DURUR ve
+  `durum="onay_bekliyor"` + `bekleyen` döner. Kullanıcı arayüzden onaylar/reddeder,
+  `devam_et(bekleyen, onaylandi)` ile döngü kaldığı yerden sürer. Reddedilen araç çalıştırılmaz.
 
 Gerçek modelle (Ollama) PC'de test EDİLMEDİ; testler MockLLM ile.
 """
@@ -15,9 +18,9 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
-from .araclar.kayit import AracKaydi, ArgumanHatasi
+from .araclar.kayit import Arac, AracKaydi, ArgumanHatasi
 from .config import Ayarlar
 from .guvenlik import IzinHatasi
 from .islem_log import islem_kaydet
@@ -47,12 +50,39 @@ class AracKaydiSatiri:
 
 
 @dataclass
+class _Durum:
+    """Döngünün ara durumu (onay beklerken saklanır)."""
+
+    mesajlar: list[dict]
+    kayitlar: list[AracKaydiSatiri] = field(default_factory=list)
+    adim: int = 0
+    ardisik_hata: int = 0
+    tur_hatali: bool = True
+
+
+@dataclass
+class BekleyenOnay:
+    """Kullanıcı onayı bekleyen araç çağrısı. `kalan`: aynı turda ondan sonra gelen çağrılar."""
+
+    cagri: AracCagrisi
+    arac: Arac
+    kalan: list[AracCagrisi]
+    durum: _Durum
+
+
+@dataclass
 class AjanSonucu:
     cevap: str
     mesajlar: list[dict]
     arac_cagrilari: list[AracKaydiSatiri] = field(default_factory=list)
     adim: int = 0
-    durum: str = "tamam"  # tamam | adim_siniri | hata_siniri
+    durum: str = "tamam"  # tamam | adim_siniri | hata_siniri | onay_bekliyor
+    bekleyen: BekleyenOnay | None = None
+
+REDDEDILDI_MESAJI = (
+    "Kullanıcı bu işlemi ONAYLAMADI, işlem yapılmadı. Aynı işlemi tekrar deneme; "
+    "kullanıcıya yapılmadığını kısaca söyle."
+)
 
 
 _KOD_BLOGU = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
@@ -114,6 +144,7 @@ class Ajan:
         sistem_mesaji: str = VARSAYILAN_SISTEM,
         max_adim: int = 8,
         max_hata: int = 3,
+        onay_gerekli: Callable[[Arac], bool] | None = None,
     ):
         self.llm = llm
         self.kayit = kayit
@@ -121,6 +152,8 @@ class Ajan:
         self.sistem_mesaji = sistem_mesaji
         self.max_adim = max_adim
         self.max_hata = max_hata
+        # None: hiçbir araç onay istemez (eski davranış, testler/komut satırı için).
+        self.onay_gerekli = onay_gerekli
 
     def arac_calistir(self, cagri: AracCagrisi) -> AracKaydiSatiri:
         arac = self.kayit.al(cagri.ad)
@@ -158,44 +191,104 @@ class Ajan:
         icerik = json.dumps(govde, ensure_ascii=False, default=str)
         return {"role": "tool", "tool_name": satir.ad, "content": _kisalt(icerik)}
 
-    def calistir(self, kullanici_mesaji: str, gecmis: list[dict] | None = None) -> AjanSonucu:
-        mesajlar: list[dict] = [{"role": "system", "content": self.sistem_mesaji}]
-        mesajlar += [m for m in (gecmis or []) if m.get("role") != "system"]
-        mesajlar.append({"role": "user", "content": kullanici_mesaji})
-        araclar = self.kayit.ollama_tanimlari() or None
-        kayitlar: list[AracKaydiSatiri] = []
-        ardisik_hata = 0
+    def _onay_gerekir(self, cagri: AracCagrisi) -> Arac | None:
+        """Onay gerekiyorsa aracı döndür. Bilinmeyen araç / hatalı argümanda onay sorulmaz
+        (zaten çalışmayacak; hata doğrudan modele döner)."""
+        if self.onay_gerekli is None:
+            return None
+        arac = self.kayit.al(cagri.ad)
+        if arac is None:
+            return None
+        try:
+            arac.dogrula(cagri.argumanlar)
+        except ArgumanHatasi:
+            return None
+        return arac if self.onay_gerekli(arac) else None
 
-        for adim in range(1, self.max_adim + 1):
-            yanit = self.llm.sohbet(mesajlar, araclar)
+    def _cagrilari_isle(self, d: _Durum, cagrilar: list[AracCagrisi]) -> AjanSonucu | None:
+        for i, c in enumerate(cagrilar):
+            arac = self._onay_gerekir(c)
+            if arac is not None:
+                bekleyen = BekleyenOnay(cagri=c, arac=arac, kalan=list(cagrilar[i + 1 :]), durum=d)
+                return AjanSonucu(
+                    cevap="", mesajlar=d.mesajlar, arac_cagrilari=d.kayitlar, adim=d.adim,
+                    durum="onay_bekliyor", bekleyen=bekleyen,
+                )
+            satir = self.arac_calistir(c)
+            d.kayitlar.append(satir)
+            d.mesajlar.append(self._arac_mesaji(satir))
+            d.tur_hatali = d.tur_hatali and not satir.basarili
+        d.ardisik_hata = d.ardisik_hata + 1 if d.tur_hatali else 0
+        if d.ardisik_hata >= self.max_hata:
+            son = d.kayitlar[-1].hata
+            cevap = f"Bu işi yapamadım: araç çağrıları art arda {d.ardisik_hata} kez başarısız oldu. Son hata: {son}"
+            d.mesajlar.append({"role": "assistant", "content": cevap})
+            return AjanSonucu(cevap, d.mesajlar, d.kayitlar, d.adim, "hata_siniri")
+        return None
+
+    def _dongu(self, d: _Durum, kalan: list[AracCagrisi] | None = None) -> AjanSonucu:
+        araclar = self.kayit.ollama_tanimlari() or None
+        if kalan is not None:
+            sonuc = self._cagrilari_isle(d, kalan)
+            if sonuc is not None:
+                return sonuc
+        while d.adim < self.max_adim:
+            d.adim += 1
+            yanit = self.llm.sohbet(d.mesajlar, araclar)
             cagrilar = yanit.arac_cagrilari or icerikten_arac_cagrilari(yanit.icerik, self.kayit)
             if not cagrilar:
                 cevap = yanit.icerik.strip() or "(Model boş yanıt verdi.)"
-                mesajlar.append({"role": "assistant", "content": cevap})
-                return AjanSonucu(cevap, mesajlar, kayitlar, adim, "tamam")
-
-            mesajlar.append(LLMYaniti(icerik="", arac_cagrilari=cagrilar).mesaj())
-            tur_hatali = True
-            for c in cagrilar:
-                satir = self.arac_calistir(c)
-                kayitlar.append(satir)
-                mesajlar.append(self._arac_mesaji(satir))
-                tur_hatali = tur_hatali and not satir.basarili
-            ardisik_hata = ardisik_hata + 1 if tur_hatali else 0
-            if ardisik_hata >= self.max_hata:
-                son = kayitlar[-1].hata
-                cevap = f"Bu işi yapamadım: araç çağrıları art arda {ardisik_hata} kez başarısız oldu. Son hata: {son}"
-                mesajlar.append({"role": "assistant", "content": cevap})
-                return AjanSonucu(cevap, mesajlar, kayitlar, adim, "hata_siniri")
+                d.mesajlar.append({"role": "assistant", "content": cevap})
+                return AjanSonucu(cevap, d.mesajlar, d.kayitlar, d.adim, "tamam")
+            d.mesajlar.append(LLMYaniti(icerik="", arac_cagrilari=cagrilar).mesaj())
+            d.tur_hatali = True
+            sonuc = self._cagrilari_isle(d, cagrilar)
+            if sonuc is not None:
+                return sonuc
 
         # Adım sınırı: araçsız son bir çağrıyla modelden elindekini özetlemesini iste.
-        mesajlar.append(
+        d.mesajlar.append(
             {
                 "role": "user",
                 "content": "Adım sınırına ulaşıldı. Araç çağırmadan, şu ana kadar yaptıklarını ve sonucu kısaca özetle.",
             }
         )
-        yanit = self.llm.sohbet(mesajlar, None)
+        yanit = self.llm.sohbet(d.mesajlar, None)
         cevap = yanit.icerik.strip() or "Adım sınırına ulaşıldı, iş tamamlanamadı."
-        mesajlar.append({"role": "assistant", "content": cevap})
-        return AjanSonucu(cevap, mesajlar, kayitlar, self.max_adim, "adim_siniri")
+        d.mesajlar.append({"role": "assistant", "content": cevap})
+        return AjanSonucu(cevap, d.mesajlar, d.kayitlar, self.max_adim, "adim_siniri")
+
+    def calistir(self, kullanici_mesaji: str, gecmis: list[dict] | None = None) -> AjanSonucu:
+        mesajlar: list[dict] = [{"role": "system", "content": self.sistem_mesaji}]
+        mesajlar += [m for m in (gecmis or []) if m.get("role") != "system"]
+        mesajlar.append({"role": "user", "content": kullanici_mesaji})
+        return self._dongu(_Durum(mesajlar=mesajlar))
+
+    def _reddet(self, d: _Durum, cagri: AracCagrisi, neden: str) -> None:
+        satir = AracKaydiSatiri(ad=cagri.ad, argumanlar=dict(cagri.argumanlar), basarili=False, hata=neden)
+        islem_kaydet(self.ayarlar, f"arac:{cagri.ad}", basarili=False, argumanlar=satir.argumanlar,
+                     reddedildi=True, hata=neden)
+        d.kayitlar.append(satir)
+        d.mesajlar.append(self._arac_mesaji(satir))
+
+    def devam_et(self, bekleyen: BekleyenOnay, onaylandi: bool) -> AjanSonucu:
+        """Onay bekleyen çağrıyı kullanıcının kararıyla sonuçlandır ve döngüye devam et."""
+        d = bekleyen.durum
+        if onaylandi:
+            satir = self.arac_calistir(bekleyen.cagri)
+            d.kayitlar.append(satir)
+            d.mesajlar.append(self._arac_mesaji(satir))
+            d.tur_hatali = d.tur_hatali and not satir.basarili
+        else:
+            # Reddetmek bir "hata" değil: hata sayacını artırmasın.
+            self._reddet(d, bekleyen.cagri, REDDEDILDI_MESAJI)
+            d.tur_hatali = False
+        return self._dongu(d, kalan=bekleyen.kalan)
+
+    def iptal_et(self, bekleyen: BekleyenOnay) -> list[dict]:
+        """Onay beklerken kullanıcı yeni mesaj yazdı: bekleyen ve kalan çağrılar yapılmadı olarak
+        kapatılır (model çağrılmaz). Geçmiş tutarlı kalsın diye mesaj listesini döndürür."""
+        d = bekleyen.durum
+        for c in [bekleyen.cagri, *bekleyen.kalan]:
+            self._reddet(d, c, "Kullanıcı onay vermeden yeni mesaj yazdı; işlem yapılmadı.")
+        return d.mesajlar

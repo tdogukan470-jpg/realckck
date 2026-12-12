@@ -16,3 +16,12 @@ ollama_url: 'http://127.0.0.1:11434'
 # Web arayüzü. Sunucu SADECE 127.0.0.1'e bağlanır; başka değer kabul edilmez.
 sunucu_host: '127.0.0.1'
 sunucu_port: 8765
+
+# Dosyalara dokunan araçlar (taşıma, silme isteği, Word/Excel oluşturma, klasör düzenleme)
+# arayüzde her seferinde "Onayla / Reddet" sorar. Aşağıdakiler sadece asistanın kendi
+# not veritabanını değiştirir ve geri alınabilir; onay sormaz. Boş liste [] = hepsi sorar.
+onaysiz_araclar: ['not_ekle', 'not_guncelle', 'not_arsivle']
+
+# Arayüze sürükle-bırak ile verilen dosyaların kopyalanacağı klasör (izinli bir klasörün içinde olmalı).
+# Yazılmazsa: ilk izinli klasör + Asistana_Gelenler  (örn. D:\Asistana_Gelenler)
+# yukleme_klasoru: 'D:\Asistana_Gelenler'

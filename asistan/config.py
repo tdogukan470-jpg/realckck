@@ -15,6 +15,9 @@ from urllib.parse import urlparse
 import yaml
 
 IZINLI_HOSTLAR = {"127.0.0.1"}
+# Değişiklik yapan ama sadece asistanın kendi not veritabanına dokunan, geri alınabilir araçlar.
+# Bunlar arayüzde onay sormaz; dosyalara dokunan araçlar (taşı, sil isteği, Word/Excel yaz...) her zaman sorar.
+VARSAYILAN_ONAYSIZ = ("not_ekle", "not_guncelle", "not_arsivle")
 YEREL_OLLAMA_HOSTLARI = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -32,6 +35,9 @@ class Ayarlar:
     sunucu_port: int = 8765
     silinecek_klasor_adi: str = "_silinecek"
     yasakli_klasorler: tuple[Path, ...] = field(default=())
+    onaysiz_araclar: tuple[str, ...] = VARSAYILAN_ONAYSIZ
+    # Arayüze sürüklenen dosyalar buraya kopyalanır. None: ilk izinli klasör + "Asistana_Gelenler".
+    yukleme_klasoru_ayari: Path | None = None
 
     @property
     def log_dizini(self) -> Path:
@@ -48,6 +54,12 @@ class Ayarlar:
     @property
     def veri_dizini(self) -> Path:
         return self.kok_dizin / "veri"
+
+    @property
+    def yukleme_klasoru(self) -> Path:
+        if self.yukleme_klasoru_ayari is not None:
+            return self.yukleme_klasoru_ayari
+        return self.izinli_klasorler[0] / "Asistana_Gelenler"
 
 
 def _yol_listesi(deger, ad: str) -> tuple[Path, ...]:
@@ -97,6 +109,16 @@ def ayarlari_dogrula(ham: dict) -> Ayarlar:
     # Asistanın kendi klasörü (kod, log, yedek, notlar) dosya araçlarına daima kapalı.
     yasakli = (kok_dizin,) + tuple(y for y in yasakli if y != kok_dizin)
 
+    onaysiz = ham.get("onaysiz_araclar", list(VARSAYILAN_ONAYSIZ))
+    if onaysiz is None:
+        onaysiz = []
+    if not isinstance(onaysiz, list) or not all(isinstance(x, str) for x in onaysiz):
+        raise AyarHatasi("'onaysiz_araclar' araç adı listesi olmalı (örn. ['not_ekle']).")
+
+    yukleme = ham.get("yukleme_klasoru")
+    if yukleme is not None and (not isinstance(yukleme, str) or not yukleme.strip()):
+        raise AyarHatasi("'yukleme_klasoru' bir klasör yolu olmalı.")
+
     return Ayarlar(
         kok_dizin=kok_dizin,
         izinli_klasorler=izinli,
@@ -105,6 +127,8 @@ def ayarlari_dogrula(ham: dict) -> Ayarlar:
         sunucu_host=host,
         sunucu_port=port,
         yasakli_klasorler=yasakli,
+        onaysiz_araclar=tuple(onaysiz),
+        yukleme_klasoru_ayari=Path(yukleme) if yukleme else None,
     )
 
 

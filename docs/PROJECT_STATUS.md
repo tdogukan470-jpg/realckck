@@ -65,7 +65,17 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - `tarih_hesapla`: fark (gün, hafta+gün, iş günü Pzt-Cum; resmi tatiller düşülmez) ve ekle (gün adıyla). Tarih ayrıştırma notlar modülündeki `tarih_coz` ile ortak.
 - Koordinat dönüşümü (pyproj) yapılmadı; NEXT_ACTIONS'ta bonus olarak bekliyor.
 
-## Durum (2026-12-11 sonu)
+## Web arayüz kararları (2026-12-12)
+- `asistan/web/sunucu.py` (FastAPI) + `asistan/web/static/index.html` (tek dosya, CSS/JS içinde, CDN/dış font yok → internetsiz çalışır). Başlatma: `py -m asistan.web config.yaml` (tarayıcıyı açar; `--tarayici-acma` ile açmaz). uvicorn sadece `127.0.0.1`'e bağlanır (config + `calistir()` iki kez denetler).
+- Onay akışı `Ajan` içinde: `onay_gerekli(arac)` True olan çağrıda döngü durur (`durum="onay_bekliyor"`, `bekleyen`), `devam_et(bekleyen, onaylandi)` kaldığı yerden sürer. Aynı turdaki birden çok değişiklik ayrı ayrı sorulur. Hatalı argümanlı/bilinmeyen çağrıda onay sorulmaz (hata modele döner). Reddetme hata sayacını artırmaz; modele "ONAYLAMADI, tekrar deneme" mesajı gider. Onay beklerken yeni mesaj yazılırsa bekleyen işlem "yapılmadı" olarak kapanır (model çağrılmadan, geçmiş tutarlı kalır). Onay kimliği tek kullanımlık. Onay ve red işlem loguna (`web:onay`, `reddedildi`) yazılır.
+- Onay sorulan araçlar: `degistirir=True` olanların hepsi, `onaysiz_araclar` hariç. Varsayılan onaysız: not_ekle, not_guncelle, not_arsivle (sadece asistanın kendi SQLite'ı, geri alınabilir). Onay güvenlik kuralını aşamaz: izin dışı yol onaylansa da araçta reddedilir (testli).
+- Tarayıcı saldırılarına karşı: Host başlığı `127.0.0.1:port`/`localhost:port` olmalı (DNS rebinding); Origin varsa yerel olmalı; her POST'ta `X-Asistan-Anahtar` (her açılışta `secrets.token_urlsafe(32)`, sadece sayfaya gömülü) → başka site CSRF ile "taşı/onayla" isteği atamaz. `X-Frame-Options: DENY` + CSP `frame-ancestors 'none'` (onay butonuna tıklatma hilesi yok), `connect-src 'self'`. /docs, /openapi.json kapalı.
+- Model/araç çıktısı sayfaya sadece `textContent` ile eklenir (dosya içeriğinden gelen HTML/script çalışmaz; Chromium'da denendi). Markdown biçimlendirme yok (`**kalın**` düz görünür).
+- Sohbet durumu bellekte: en fazla 50 sohbet; modele sistem mesajı + son 40 mesaj (kesim kullanıcı mesajından). Tek kilit: aynı anda tek model çağrısı (tek GPU). Model hatası (Ollama kapalı) 200 + `durum="model_hatasi"` ile Türkçe döner, sunucu çökmez.
+- Yükleme: tarayıcı sürüklenen dosyanın gerçek yolunu vermez, bu yüzden kopyası alınır. Önce `D:\Asistan\veri\gecici`'ye yazılır, bitince `yukleme_klasoru`'na (varsayılan `<ilk izinli klasör>\Asistana_Gelenler`, guvenli_yol ile denetlenir) ezmeden (`_1`) taşınır. Ad temizlenir (yol parçaları, `<>:"|?*`, CON/PRN/LPT1..., 150 karakter). En fazla 50 MB; aşan/yarım kalan dosya silinmez, geçici klasörde `.yarim` olarak kalır.
+- Yeni bağımlılıklar: fastapi, uvicorn, python-multipart.
+
+## Durum (2026-12-12 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -80,6 +90,8 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 | `asistan/araclar/notlar.py` (7 not/günlük aracı, SQLite) | Yazıldı | pytest 31 test (Linux; MockLLM ile döngü); **Windows PC'de ve gerçek modelle test edilmedi** |
 | `asistan/araclar/ofis.py` (4 Word/Excel aracı) | Yazıldı | pytest 55 test (Linux; python-docx/openpyxl ile gerçek dosya yazıp okuyarak); **Windows PC'de, gerçek Excel/Word'de açılarak ve gerçek modelle test edilmedi** |
 | `asistan/araclar/hesap.py` (5 hesap aracı) | Yazıldı | pytest 176 test (Linux; güvenlik + ~10,5 milyon rastgele ifadeyle tarama; MockLLM ile hata-düzeltme döngüsü); **gerçek modelle test edilmedi** (modelin kafadan hesap yerine aracı seçtiği ölçülmedi) |
-| Arayüz, kur.bat, model seçimi | Yok | — |
+| `asistan/ajan.py` onay akışı (`onay_gerekli`, `devam_et`, `iptal_et`) | Yazıldı | pytest (MockLLM); **gerçek modelle test edilmedi** (modelin red mesajından sonra tekrar denememesi ölçülmedi) |
+| `asistan/web/` (FastAPI sunucu + Türkçe sohbet sayfası) | Yazıldı | pytest 51 test (TestClient + MockLLM: onay/red/iptal, CSRF, Host, yükleme); bulutta gerçek uvicorn + Chromium (Playwright) ile elle akış: okuma → onay kutusu → onayla → dosya taşındı, dosya seçme + sürükle-bırak, XSS denemesi çalışmadı, konsol hatası yok. `python -m asistan.web` Ollama yokken açıldı, durum satırı "Ollama'ya bağlanılamadı" gösterdi. **Windows PC'de, Edge/Chrome'da ve gerçek modelle test edilmedi** |
+| kur.bat, model seçimi | Yok | — |
 
-Toplam: 382 pytest testi geçiyor (23 araç) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+Toplam: 433 pytest testi geçiyor (23 araç + web arayüz) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

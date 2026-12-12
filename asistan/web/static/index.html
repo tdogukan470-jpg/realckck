@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asistan</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1d2430; --muted: #687385; --line: #dfe3ea;
+    --accent: #2f6fdf; --user: #e8f0fe; --ok: #1f8a4c; --err: #c23b3b; --warn: #9a6a00; --warnbg: #fff7e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181d; --panel: #1d2128; --text: #e6e9ee; --muted: #9aa3b2; --line: #2e343e;
+      --accent: #6ea0ff; --user: #23314a; --ok: #4cc27f; --err: #ff7b7b; --warn: #e9b949; --warnbg: #2e2814;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+         display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--panel);
+           border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; }
+  #durum { color: var(--muted); font-size: 13px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #durum.hata { color: var(--err); }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+           border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.ana { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.red { color: var(--err); }
+  button:disabled { opacity: .5; cursor: default; }
+  main { flex: 1; overflow-y: auto; padding: 16px; }
+  #akis { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .mesaj { padding: 10px 14px; border-radius: 12px; white-space: pre-wrap; word-wrap: break-word; max-width: 92%; }
+  .kullanici { background: var(--user); align-self: flex-end; }
+  .asistan { background: var(--panel); border: 1px solid var(--line); align-self: flex-start; }
+  .sistem { color: var(--muted); font-size: 13px; align-self: center; text-align: center; }
+  .hatali { color: var(--err); }
+  details.arac { font-size: 13px; color: var(--muted); align-self: flex-start; max-width: 92%; }
+  details.arac summary { cursor: pointer; }
+  details.arac pre { white-space: pre-wrap; word-break: break-word; margin: 4px 0 0; background: var(--panel);
+                     border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .ok { color: var(--ok); } .err { color: var(--err); }
+  .onay { background: var(--warnbg); border: 1px solid var(--warn); border-radius: 12px; padding: 12px 14px;
+          align-self: stretch; }
+  .onay h3 { margin: 0 0 4px; font-size: 15px; color: var(--warn); }
+  .onay table { border-collapse: collapse; margin: 8px 0; font-size: 14px; }
+  .onay td { padding: 2px 10px 2px 0; vertical-align: top; word-break: break-all; }
+  .onay td:first-child { color: var(--muted); white-space: nowrap; }
+  .onay .butonlar { display: flex; gap: 8px; }
+  footer { background: var(--panel); border-top: 1px solid var(--line); padding: 10px 16px; }
+  #form { max-width: 820px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
+  textarea { flex: 1; resize: none; font: inherit; color: var(--text); background: var(--bg);
+             border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 42px; max-height: 200px; }
+  textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  #ipucu { max-width: 820px; margin: 4px auto 0; color: var(--muted); font-size: 12px; }
+  #birak { position: fixed; inset: 0; background: rgba(47,111,223,.15); border: 3px dashed var(--accent);
+           display: none; align-items: center; justify-content: center; font-size: 20px; pointer-events: none; }
+  body.surukleniyor #birak { display: flex; }
+  .dusunuyor::after { content: "…"; animation: nokta 1s steps(3) infinite; }
+  @keyframes nokta { 0% { content: "."; } 50% { content: ".."; } 100% { content: "..."; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Asistan</h1>
+  <div id="durum">Bağlanıyor…</div>
+  <button id="yeni" type="button" title="Yeni sohbet başlat">Yeni sohbet</button>
+</header>
+<main><div id="akis" aria-live="polite"></div></main>
+<footer>
+  <form id="form">
+    <button id="dosyaSec" type="button" title="Dosya ekle">📎</button>
+    <input id="dosyaGirdi" type="file" multiple hidden>
+    <textarea id="girdi" rows="1" placeholder="Bir şey sorun ya da dosya sürükleyin…" autofocus></textarea>
+    <button id="gonder" class="ana" type="submit">Gönder</button>
+  </form>
+  <div id="ipucu">Enter: gönder · Shift+Enter: yeni satır · Dosyalar izinli yükleme klasörüne kopyalanır, asıl dosyanıza dokunulmaz.</div>
+</footer>
+<div id="birak">Dosyayı buraya bırakın</div>
+<script>
+"use strict";
+const ANAHTAR = "__ANAHTAR__";
+let sohbetId = null;
+let mesgul = false;
+const akis = document.getElementById("akis");
+const girdi = document.getElementById("girdi");
+const gonderBtn = document.getElementById("gonder");
+
+// Model ve araç çıktıları HTML olarak DEĞİL, düz metin olarak eklenir (textContent).
+function ekle(sinif, metin) {
+  const d = document.createElement("div");
+  d.className = "mesaj " + sinif;
+  d.textContent = metin;
+  akis.appendChild(d);
+  kaydir();
+  return d;
+}
+function kaydir() { const m = document.querySelector("main"); m.scrollTop = m.scrollHeight; }
+
+async function api(yol, govde, bicim) {
+  const secenek = { method: "POST", headers: { "X-Asistan-Anahtar": ANAHTAR } };
+  if (bicim === "form") { secenek.body = govde; }
+  else { secenek.headers["Content-Type"] = "application/json"; secenek.body = JSON.stringify(govde || {}); }
+  const r = await fetch(yol, secenek);
+  let veri = null;
+  try { veri = await r.json(); } catch (e) { veri = null; }
+  if (!r.ok) {
+    const hata = (veri && (veri.detail || veri.hata)) || ("Sunucu hatası: " + r.status);
+    throw new Error(typeof hata === "string" ? hata : JSON.stringify(hata));
+  }
+  return veri;
+}
+
+function aracGoster(a) {
+  const d = document.createElement("details");
+  d.className = "arac";
+  const s = document.createElement("summary");
+  const isaret = document.createElement("span");
+  isaret.className = a.basarili ? "ok" : "err";
+  isaret.textContent = a.basarili ? "✓ " : "✗ ";
+  s.appendChild(isaret);
+  s.appendChild(document.createTextNode("Araç: " + a.ad));
+  d.appendChild(s);
+  const pre = document.createElement("pre");
+  pre.textContent = "Argümanlar: " + JSON.stringify(a.argumanlar, null, 2) +
+    (a.basarili ? "\nSonuç: " + (a.ozet || "") : "\nHata: " + (a.hata || ""));
+  d.appendChild(pre);
+  akis.appendChild(d);
+}
+
+function onayGoster(onay) {
+  const kutu = document.createElement("div");
+  kutu.className = "onay";
+  const h = document.createElement("h3");
+  h.textContent = "Onayınız gerekiyor: " + onay.arac;
+  kutu.appendChild(h);
+  const p = document.createElement("div");
+  p.textContent = onay.aciklama;
+  kutu.appendChild(p);
+  const t = document.createElement("table");
+  for (const [k, v] of Object.entries(onay.argumanlar || {})) {
+    const tr = document.createElement("tr");
+    const a = document.createElement("td"); a.textContent = k;
+    const b = document.createElement("td"); b.textContent = typeof v === "string" ? v : JSON.stringify(v);
+    tr.appendChild(a); tr.appendChild(b); t.appendChild(tr);
+  }
+  kutu.appendChild(t);
+  const bt = document.createElement("div");
+  bt.className = "butonlar";
+  const evet = document.createElement("button"); evet.className = "ana"; evet.type = "button"; evet.textContent = "Onayla";
+  const hayir = document.createElement("button"); hayir.className = "red"; hayir.type = "button"; hayir.textContent = "Reddet";
+  bt.appendChild(evet); bt.appendChild(hayir);
+  kutu.appendChild(bt);
+  akis.appendChild(kutu);
+  kaydir();
+  const karar = async (deger) => {
+    evet.disabled = hayir.disabled = true;
+    const not = document.createElement("div");
+    not.textContent = deger ? "Onaylandı." : "Reddedildi.";
+    kutu.appendChild(not);
+    await istek("/api/onay", { sohbet_id: sohbetId, onay_id: onay.onay_id, onay: deger });
+  };
+  evet.addEventListener("click", () => karar(true));
+  hayir.addEventListener("click", () => karar(false));
+}
+
+function yanitGoster(v) {
+  sohbetId = v.sohbet_id;
+  (v.araclar || []).forEach(aracGoster);
+  if (v.durum === "onay_bekliyor" && v.onay) { onayGoster(v.onay); return; }
+  ekle("asistan" + (v.durum === "model_hatasi" ? " hatali" : ""), v.cevap || "(boş yanıt)");
+}
+
+async function istek(yol, govde) {
+  mesgul = true; gonderBtn.disabled = true;
+  const bekle = ekle("sistem dusunuyor", "Düşünüyor");
+  try {
+    yanitGoster(await api(yol, govde));
+  } catch (e) {
+    ekle("sistem hatali", e.message);
+  } finally {
+    bekle.remove();
+    mesgul = false; gonderBtn.disabled = false; girdi.focus(); kaydir();
+  }
+}
+
+document.getElementById("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const metin = girdi.value.trim();
+  if (!metin || mesgul) return;
+  document.querySelectorAll(".onay button").forEach((b) => (b.disabled = true));
+  ekle("kullanici", metin);
+  girdi.value = ""; boyutla();
+  istek("/api/sohbet", { mesaj: metin, sohbet_id: sohbetId });
+});
+girdi.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault(); document.getElementById("form").requestSubmit();
+  }
+});
+function boyutla() { girdi.style.height = "auto"; girdi.style.height = Math.min(girdi.scrollHeight, 200) + "px"; }
+girdi.addEventListener("input", boyutla);
+
+document.getElementById("yeni").addEventListener("click", async () => {
+  if (mesgul) return;
+  try { sohbetId = (await api("/api/yeni")).sohbet_id; akis.textContent = ""; ekle("sistem", "Yeni sohbet başladı."); }
+  catch (e) { ekle("sistem hatali", e.message); }
+});
+
+async function dosyalariYukle(dosyalar) {
+  for (const f of dosyalar) {
+    const fd = new FormData();
+    fd.append("dosya", f, f.name);
+    const bilgi = ekle("sistem", "Yükleniyor: " + f.name);
+    try {
+      const v = await api("/api/yukle", fd, "form");
+      bilgi.textContent = "Kopyalandı: " + v.yol;
+      girdi.value = (girdi.value ? girdi.value.replace(/\s*$/, "\n") : "") + "Dosya: " + v.yol + "\n";
+      boyutla();
+    } catch (e) {
+      bilgi.textContent = f.name + " yüklenemedi: " + e.message;
+      bilgi.classList.add("hatali");
+    }
+  }
+  girdi.focus();
+}
+document.getElementById("dosyaSec").addEventListener("click", () => document.getElementById("dosyaGirdi").click());
+document.getElementById("dosyaGirdi").addEventListener("change", (e) => { dosyalariYukle(e.target.files); e.target.value = ""; });
+let suruklemeSayaci = 0;
+window.addEventListener("dragenter", (e) => { e.preventDefault(); suruklemeSayaci++; document.body.classList.add("surukleniyor"); });
+window.addEventListener("dragleave", () => { if (--suruklemeSayaci <= 0) { suruklemeSayaci = 0; document.body.classList.remove("surukleniyor"); } });
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => {
+  e.preventDefault(); suruklemeSayaci = 0; document.body.classList.remove("surukleniyor");
+  if (e.dataTransfer && e.dataTransfer.files.length) dosyalariYukle(e.dataTransfer.files);
+});
+
+(async function durumGetir() {
+  const el = document.getElementById("durum");
+  try {
+    const r = await fetch("/api/durum");
+    const d = await r.json();
+    let metin = "Model: " + d.model + " · İzinli: " + d.izinli_klasorler.join(", ");
+    if (d.ollama.erisilebilir === false) { metin = "Ollama'ya ulaşılamadı: " + d.ollama.hata; el.classList.add("hata"); }
+    else if (d.ollama.model_yuklu === false) { metin = "Model yüklü değil: " + d.model + " (ollama pull " + d.model + ")"; el.classList.add("hata"); }
+    el.textContent = metin;
+    el.title = metin;
+  } catch (e) { el.textContent = "Sunucuya ulaşılamadı."; el.classList.add("hata"); }
+})();
+</script>
+</body>
+</html>

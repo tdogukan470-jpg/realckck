@@ -11,7 +11,7 @@ Beyin: **Ollama** üzerinden yerel bir dil modeli (RTX 4050 6 GB + 24 GB RAM →
 - **Excel (.xlsx):** okuma, tablo analizi, formüllü tablo oluşturma.
 - **Hesap:** kesin sonuç için hesaplar Python'da yapılır, model tahmin etmez: ifade hesabı (kesirli tam aritmetik), birim çevirme (dönüm, m², litre, kg, °C...), alan/hacim, yüzde/KDV, tarih farkı. Koordinat dönüşümü henüz yok.
 - **PDF / metin özeti**, "ne demek istediğimi anladın mı" tarzı serbest konuşma.
-- Arayüz: tarayıcıda açılan yerel sohbet sayfası (`http://localhost:8765`), Türkçe.
+- Arayüz: tarayıcıda açılan yerel sohbet sayfası (`http://127.0.0.1:8765`), Türkçe; dosyalara dokunan her işlem için Onayla/Reddet kutusu, dosya sürükle-bırak. Başlatma: `py -m asistan.web config.yaml`.
 
 ## Dürüst sınır
 Yerel 8B model Claude seviyesinde değildir: uzun akıl yürütme, karmaşık kod ve ince Türkçe nüansta zayıf kalır.
