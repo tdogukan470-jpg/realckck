@@ -1,48 +1,94 @@
-# KURULUM (taslak — henüz tamamlanmadı)
+# KURULUM (Windows, adım adım)
 
-> Durum: `kur.bat` henüz yazılmadı (NEXT_ACTIONS madde 9). Bu sayfa her oturumda güncellenecek.
-> Aşağıdaki adımlar şu an sadece geliştirici testleri içindir ve **Windows PC'de denenmedi**.
+> **Durum (2026-12-13):** `kur.bat`, `baslat.bat` ve masaüstü kısayolu yazıldı. Python tarafı (`scripts/kurulum_yardimci.py`) bulutta (Linux) pytest ile ve gerçek bir kopyala → venv → paket kur → kontrol → sunucuyu aç denemesiyle test edildi.
+> **`.bat` ve `.ps1` dosyaları Windows PC'de TEST EDİLMEDİ** (bulutta Windows yok). İlk kurulumda bir adım takılırsa aşağıdaki "Sorun çıkarsa" bölümüne bakın; `kur.bat`'i tekrar çalıştırmak güvenlidir.
 
-## Şimdilik: testleri çalıştırmak
-1. Python 3.11 veya üstü kur (python.org, kurulumda "Add python.exe to PATH" kutusunu işaretle).
-2. Komut İstemi'ni (cmd) aç ve repo klasörüne geç:
-   `cd /d D:\Asistan`
-3. Bağımlılıkları kur:
-   `py -m pip install -r requirements.txt`
-4. Testleri çalıştır:
-   `py -m pytest -q`
+## Gerekenler
+- Windows 10/11, internet (sadece kurulum sırasında: Python paketleri ve model indirmek için ~5 GB).
+- `D:` sürücüsü (yoksa aşağıdaki "D: sürücüsü yoksa" bölümü).
+- Python ve Ollama kurulu değilse `kur.bat` bunları **winget** ile kurmayı teklif eder (E/H sorar).
 
-## Ayar dosyası
-`config.ornek.yaml` dosyasını `config.yaml` adıyla kopyala. İzinli klasörleri buradan değiştirebilirsin.
-Dosyayı Not Defteri ile düzenlerken **UTF-8** olarak kaydet (Türkçe karakterler için).
-`sunucu_host` 127.0.0.1 dışında bir değer olursa asistan açılmaz (güvenlik kuralı).
+## Kurulum (tek seferlik)
+1. GitHub'dan repoyu indirin: **Code → Download ZIP**. ZIP'i bir yere **çıkartın** (sağ tık → Tümünü ayıkla). ZIP'in içinden çift tıklamayın, önce çıkartın.
+2. Çıkan klasördeki **`kur.bat`** dosyasına çift tıklayın.
+   - Windows "Bilgisayarınız korundu" (SmartScreen) derse: **Ek bilgi → Yine de çalıştır**.
+3. `kur.bat` sırayla şunları yapar (her adım ekranda `[1/6]`...`[6/6]` diye görünür):
+   1. **Python 3.11+** var mı bakar. Yoksa "winget ile kurulsun mu? E/H" sorar. Python kurulduktan sonra pencereyi kapatıp `kur.bat`'i **tekrar** çalıştırın (yeni PATH ancak yeni pencerede görünür).
+   2. Dosyaları **`D:\Asistan`** klasörüne kopyalar ve `D:\Asistan\config.yaml` ayar dosyasını oluşturur (zaten varsa **dokunmaz**).
+   3. `D:\Asistan\.venv` içinde ayrı bir Python ortamı kurar ve paketleri yükler (ilk seferde birkaç dakika).
+   4. **Ollama** var mı bakar; yoksa winget ile kurmayı teklif eder. Ollama kapalıysa açar.
+   5. Modeli indirir (`config.yaml`'daki `model`, varsayılan `qwen2.5:7b-instruct`, ~4,7 GB). İndirme yarıda kalırsa `kur.bat`'i tekrar çalıştırın; Ollama kaldığı yerden devam eder.
+   6. Masaüstüne **"Asistan"** kısayolu koyar ve kontrol listesini yazdırır. Hepsi `[TAMAM]` olmalı (`[UYARI]` kurulumu durdurmaz).
+4. Sonunda "Asistan şimdi açılsın mı? E/H" sorar.
 
-## Ollama duman testi (kurulum günü, PC'de)
-> Bu script bulutta çalıştırılamaz (model yok); **PC'de test edilmedi**.
-1. Ollama'yı kur (ollama.com) ve modeli indir: `ollama pull qwen2.5:7b-instruct`
-2. `D:\Asistan` içinde: `py scripts\ollama_dene.py config.yaml`
-3. Beklenen son satır: `BAŞARILI: model aracı doğru çağırdı.`
-   - `Ollama'ya bağlanılamadı` → Ollama açık değil (görev çubuğunda lama simgesi olmalı).
-   - `yüklü değil` → yukarıdaki `ollama pull` komutunu çalıştır.
-   - `BAŞARISIZ` → model araç çağırmada zayıf; `config.yaml`'da başka model dene.
+## Her gün kullanım
+- Masaüstündeki **Asistan** kısayoluna çift tıklayın (ya da `D:\Asistan\baslat.bat`).
+- Siyah bir pencere açılır ve tarayıcı kendiliğinden `http://127.0.0.1:8765/` adresini açar. Açmazsa bu adresi elle yazın.
+- Üst satırda `Model: ...` yazmalı. Kırmızı `Ollama'ya ulaşılamadı` görürseniz birkaç saniye bekleyip sayfayı yenileyin.
+- Kapatmak için siyah pencereyi kapatın (ya da içinde `Ctrl+C`).
 
-## Arayüzü başlatmak (kurulum günü, PC'de)
-> Arayüz bulutta sahte modelle ve gerçek bir tarayıcıda (Chromium, Linux) denendi; **Windows PC'de ve gerçek modelle test edilmedi**. `kur.bat` gelince bu adım çift tıklamaya dönüşecek.
-1. Ollama açık olsun (yukarıdaki duman testi başarılı olmalı).
-2. `D:\Asistan` içinde: `py -m asistan.web config.yaml`
-3. Tarayıcı kendiliğinden `http://127.0.0.1:8765/` adresini açar. Açmazsa bu adresi elle yazın.
-4. Üst satırda `Model: ...` yazmalı. Kırmızı `Ollama'ya ulaşılamadı` ya da `Model yüklü değil` yazıyorsa duman testine dönün.
-5. Kapatmak için siyah pencerede `Ctrl+C`.
+## Güncelleme
+Yeni sürümü indirip çıkartın ve yine `kur.bat`'e çift tıklayın.
+- `config.yaml`, notlar (`veri\`), loglar ve eski yedekler **değişmez**.
+- Değişen her kod dosyasının eski hâli önce `D:\Asistan\yedekler\kurulum_<tarih_saat>\` altına yedeklenir. Hiçbir dosya silinmez.
+- Paketler ve model zaten varsa hızlı geçer.
 
-Kullanım notları:
+## D: sürücüsü yoksa (ya da başka yere kurmak için)
+Komut İstemi'ni (cmd) açın, çıkarttığınız klasöre gidin ve hedefi yazın:
+```
+cd /d "%USERPROFILE%\Downloads\realckck-main"
+kur.bat C:\Asistan
+```
+- Hedef `C:` ise asistanın dokunabileceği klasörler **bütün C:\ değil**, sadece `Belgeler`, `Masaüstü` ve `İndirilenler` olur (güvenlik için).
+- Hedef `D:` / `E:` gibi ayrı bir sürücüyse o sürücünün tamamı (`D:\`) izinlidir; `D:\Asistan`'ın kendisi araçlara her zaman kapalıdır.
+- İzinli klasörleri sonradan `config.yaml`'daki `izinli_klasorler` listesinden değiştirebilirsiniz.
+
+## Ayar dosyası (`D:\Asistan\config.yaml`)
+- Not Defteri ile açın, değiştirin, **UTF-8** olarak kaydedin (Türkçe karakterler için).
+- `sunucu_host` 127.0.0.1 dışında bir değer olursa asistan açılmaz (güvenlik kuralı). Asistan ağdaki başka cihazlardan açılamaz; bu bilerek böyle.
+- `model` değiştirirseniz yeni modeli indirmek için `kur.bat`'i tekrar çalıştırın (ya da `ollama pull <model adı>`).
+- Not ekleme/güncelleme/arşivleme onay sormaz. Bunların da sormasını isterseniz: `onaysiz_araclar: []`.
+
+## Kurulum kontrolü (elle)
+`D:\Asistan` içinde cmd açıp:
+```
+.venv\Scripts\python.exe scripts\kurulum_yardimci.py kontrol config.yaml
+```
+Python sürümü, paketler, config.yaml, klasöre yazma, izinli klasörler, Ollama ve model tek tek `[TAMAM]/[UYARI]/[HATA]` olarak yazılır.
+
+Daha ayrıntılı model testi (model araç çağırabiliyor mu):
+```
+.venv\Scripts\python.exe scripts\ollama_dene.py config.yaml
+```
+Beklenen son satır: `BAŞARILI: model aracı doğru çağırdı.` `BAŞARISIZ` ise model araç çağırmada zayıf; `config.yaml`'da başka model deneyin (örn. `qwen3:8b`, `llama3.1:8b`).
+
+İsterseniz bütün otomatik testleri de PC'de çalıştırabilirsiniz (internet gerekmez; pytest kurulumla gelir):
+```
+.venv\Scripts\python.exe -m pytest -q
+```
+
+## Sorun çıkarsa
+| Ekranda | Ne yapmalı |
+|---|---|
+| `Python 3.11 veya ustu bulunamadi` | E deyip winget ile kurun ya da python.org'dan kurun ("Add python.exe to PATH" işaretli). Sonra pencereyi kapatıp `kur.bat`'i tekrar çalıştırın. |
+| `D: sürücüsü bu bilgisayarda yok` | Yukarıdaki "D: sürücüsü yoksa" bölümü. |
+| `pip` hatası (paketler kurulamadı) | İnternet bağlantısını kontrol edip `kur.bat`'i tekrar çalıştırın. |
+| `Ollama bulunamadi` | E deyip winget ile kurun ya da ollama.com/download. Sonra `kur.bat`'i tekrar çalıştırın. |
+| `Ollama 30 saniyede acilmadi` | Bilgisayarı yeniden başlatın; görev çubuğunda lama simgesi görünmeli. Sonra `kur.bat`. |
+| Model indirme yarıda kaldı | `kur.bat`'i tekrar çalıştırın (kaldığı yerden devam eder). |
+| `Kisayol olusturulamadi` | Önemli değil; `D:\Asistan\baslat.bat`'e sağ tık → Gönder → Masaüstü (kısayol oluştur). |
+| Tarayıcıda sayfa açılmıyor | Siyah pencerede hata var mı bakın. Başka bir program 8765 portunu kullanıyorsa `config.yaml`'da `sunucu_port: 8766` yapın. |
+| Türkçe karakterler siyah pencerede bozuk | Sadece görünüm sorunu; tarayıcıdaki arayüz etkilenmez. |
+
+## Kullanım notları
 - Dosya taşıma, silme isteği (`_silinecek`'e taşıma), klasör düzenleme, Word/Excel oluşturma ve not dışa aktarma **her seferinde sarı bir onay kutusu** açar. "Onayla" demeden hiçbir dosyaya dokunulmaz. Onay beklerken yeni mesaj yazarsanız o işlem yapılmaz.
-- Not ekleme/güncelleme/arşivleme onay sormaz (sadece asistanın kendi not veritabanı, geri alınabilir). Bunların da sormasını isterseniz `config.yaml`'a `onaysiz_araclar: []` yazın.
 - Pencereye dosya sürüklerseniz (ya da 📎), dosyanın **kopyası** `D:\Asistana_Gelenler\` klasörüne konur ve yolu mesaja eklenir. Asıl dosyanıza dokunulmaz. En fazla 50 MB.
-- Sunucu sadece bu bilgisayardan (127.0.0.1) erişilebilir; telefondan ya da ağdaki başka cihazdan açılmaz. Bu bilerek böyle.
 - Sayfayı yenilerseniz ekrandaki sohbet temizlenir (sohbet geçmişi şimdilik diske kaydedilmiyor; asistan kapanınca unutulur).
 
 ## Verilerin yeri (bilgi)
 - Notlar ve günlük: `D:\Asistan\veri\notlar.db` (tek dosya; yedeklemek için bu dosyayı kopyalamak yeterli).
-- Notların Markdown dökümü: `D:\Asistan\veri\disa_aktarim\` (asistana "bu ayın notlarını dışa aktar" deyince oluşur).
-- Arayüze sürüklenen dosyaların kopyaları: `D:\Asistana_Gelenler\` (`config.yaml`'da `yukleme_klasoru` ile değiştirilebilir). Yarım kalan yüklemeler: `D:\Asistan\veri\gecici\*.yarim` (elle silinebilir).
-- İşlem geçmişi: `D:\Asistan\logs\islem_gecmisi.jsonl`. Üzerine yazılan dosyaların yedekleri: `D:\Asistan\yedekler\`.
+- Notların Markdown dökümü: `D:\Asistan\veri\disa_aktarim\`.
+- Arayüze sürüklenen dosyaların kopyaları: `D:\Asistana_Gelenler\` (`config.yaml`'da `yukleme_klasoru`). Yarım kalan yüklemeler: `D:\Asistan\veri\gecici\*.yarim` (elle silinebilir).
+- İşlem geçmişi: `D:\Asistan\logs\islem_gecmisi.jsonl` (kurulumlar da `kurulum:kopyala` olarak yazılır).
+- Üzerine yazılan dosyaların yedekleri: `D:\Asistan\yedekler\` (kurulum güncellemelerinin yedekleri `yedekler\kurulum_<tarih>\`).
+- Python ortamı: `D:\Asistan\.venv\`. Modeller Ollama'nın kendi klasöründe (`%USERPROFILE%\.ollama\models`) durur, `D:\Asistan` altında değil. İsterseniz Ollama'nın `OLLAMA_MODELS` ortam değişkeniyle `D:\` altına taşınabilir (denenmedi).

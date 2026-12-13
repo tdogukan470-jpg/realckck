@@ -75,7 +75,17 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Yükleme: tarayıcı sürüklenen dosyanın gerçek yolunu vermez, bu yüzden kopyası alınır. Önce `D:\Asistan\veri\gecici`'ye yazılır, bitince `yukleme_klasoru`'na (varsayılan `<ilk izinli klasör>\Asistana_Gelenler`, guvenli_yol ile denetlenir) ezmeden (`_1`) taşınır. Ad temizlenir (yol parçaları, `<>:"|?*`, CON/PRN/LPT1..., 150 karakter). En fazla 50 MB; aşan/yarım kalan dosya silinmez, geçici klasörde `.yarim` olarak kalır.
 - Yeni bağımlılıklar: fastapi, uvicorn, python-multipart.
 
-## Durum (2026-12-12 sonu)
+## Kurulum kararları (2026-12-13)
+- `kur.bat` (repo kökü) → Python 3.11+ kontrolü (`py -3`, yoksa `python`; yoksa winget ile Python 3.12 teklif, E/H) → `scripts\kurulum_yardimci.py kur` (SADECE standart kütüphane; venv yokken sistem Python'uyla çalışır) → `D:\Asistan\.venv` + `pip install -r requirements.txt` → Ollama bul (`where ollama`, yoksa `%LOCALAPPDATA%\Programs\Ollama\ollama.exe`; yoksa winget `Ollama.Ollama` teklifi), kapalıysa `ollama serve` (30 sn bekler) → `ollama pull <config'teki model>` → `scripts\kisayol_olustur.ps1` ile masaüstü kısayolu (`GetFolderPath('Desktop')`, OneDrive'lı masaüstü dahil) → `kurulum_yardimci.py kontrol`.
+- Hedef varsayılan `D:\Asistan`; `kur.bat C:\Asistan` ile değişir. D: yoksa Türkçe hata + örnek komut. Hedef C: ise izinli klasörler bütün C:\ DEĞİL, `%USERPROFILE%\Documents/Desktop/Downloads` (güvenlik). Ayrı sürücüde (D:, E:) o sürücünün kökü.
+- Kopyalama: `asistan, scripts, tests, docs, README.md, requirements.txt, pyproject.toml, config.ornek.yaml, kur.bat, baslat.bat`. `__pycache__/.git/.pyc` ve kısayollar atlanır. `config.yaml, veri, logs, yedekler, .venv` ASLA değiştirilmez. Değişen her dosya önce `yedekler\kurulum_<YYYYMMDD_HHMMSS>\`'e yedeklenir (klasör ezilmez, `_1`). Aynı içerikli dosya yeniden yazılmaz. Yeni sürümde olmayan eski dosyalar silinmez. Kaynak = hedef ise (repo doğrudan D:\Asistan'a açıldıysa) kopyalama atlanır. Kopyalama `logs\islem_gecmisi.jsonl`'a `kurulum:kopyala` olarak yazılır.
+- `config.yaml` sadece yoksa oluşturulur (`open(..., "x")`, yarışta bile ezmez); `config.ornek.yaml`'daki yorumlar korunur, yalnız `kok_dizin` ve `izinli_klasorler` satırları değişir.
+- `.bat`/`.ps1` dosyaları bilerek **sadece ASCII** (cmd kod sayfası ve PowerShell 5.1'in BOM'suz dosyayı ANSI okuması yüzünden) ve CRLF; `.gitattributes` ile `-text` (git dönüştürmez, ZIP'te de CRLF). Türkçe karakterli mesajlar Python'dan basılır (`chcp 65001` + `PYTHONUTF8=1` + `stdout.reconfigure`).
+- `.bat`'lerde `del/rd/rmdir/erase/format` yok (testle denetlenir); yardımcıda `remove/unlink/rmtree` yok (AST testi). Sunucu adresi .bat'te verilmez; config'teki 127.0.0.1 kuralı geçerli.
+- `baslat.bat`: `.venv` yoksa "önce kur.bat" der; Ollama kapalıysa `ollama serve`'ü simge durumunda açıp 5 sn bekler; `python -m asistan.web config.yaml`; hata olursa pencere açık kalır (`pause`).
+- Ollama modelleri `%USERPROFILE%\.ollama\models`'da kalır (D:\Asistan dışında); `OLLAMA_MODELS` ile taşıma denenmedi.
+
+## Durum (2026-12-13 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -92,6 +102,8 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 | `asistan/araclar/hesap.py` (5 hesap aracı) | Yazıldı | pytest 176 test (Linux; güvenlik + ~10,5 milyon rastgele ifadeyle tarama; MockLLM ile hata-düzeltme döngüsü); **gerçek modelle test edilmedi** (modelin kafadan hesap yerine aracı seçtiği ölçülmedi) |
 | `asistan/ajan.py` onay akışı (`onay_gerekli`, `devam_et`, `iptal_et`) | Yazıldı | pytest (MockLLM); **gerçek modelle test edilmedi** (modelin red mesajından sonra tekrar denememesi ölçülmedi) |
 | `asistan/web/` (FastAPI sunucu + Türkçe sohbet sayfası) | Yazıldı | pytest 51 test (TestClient + MockLLM: onay/red/iptal, CSRF, Host, yükleme); bulutta gerçek uvicorn + Chromium (Playwright) ile elle akış: okuma → onay kutusu → onayla → dosya taşındı, dosya seçme + sürükle-bırak, XSS denemesi çalışmadı, konsol hatası yok. `python -m asistan.web` Ollama yokken açıldı, durum satırı "Ollama'ya bağlanılamadı" gösterdi. **Windows PC'de, Edge/Chrome'da ve gerçek modelle test edilmedi** |
-| kur.bat, model seçimi | Yok | — |
+| `scripts/kurulum_yardimci.py` (kopyala+yedek, config.yaml, model adı, kontrol) | Yazıldı | pytest 33 test (Linux); bulutta uçtan uca: kopyala → venv → `pip install -r requirements.txt` → kontrol (Ollama yok → doğru HATA) → kurulu kopyadan `python -m asistan.web` açıldı, `/api/durum` cevap verdi → güncellemede yedek alındı, config korundu; kurulu kopyada pytest 465 geçti. **Windows PC'de test edilmedi** |
+| `kur.bat`, `baslat.bat`, `scripts/kisayol_olustur.ps1` | Yazıldı | Sadece statik test (ASCII, CRLF, silme komutu yok, goto/call etiketleri tanımlı, atıf yapılan dosyalar var). **Bulutta çalıştırılamadı, Windows PC'de TEST EDİLMEDİ** (winget, `where`, `choice`, `for /f`, PowerShell kısayolu) |
+| Model seçimi (`scripts/model_sec.py`) | Yok | — |
 
-Toplam: 433 pytest testi geçiyor (23 araç + web arayüz) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+Toplam: 466 pytest testi geçiyor (23 araç + web arayüz + kurulum yardımcısı) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

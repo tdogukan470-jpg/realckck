@@ -11,11 +11,12 @@ Beyin: **Ollama** üzerinden yerel bir dil modeli (RTX 4050 6 GB + 24 GB RAM →
 - **Excel (.xlsx):** okuma, tablo analizi, formüllü tablo oluşturma.
 - **Hesap:** kesin sonuç için hesaplar Python'da yapılır, model tahmin etmez: ifade hesabı (kesirli tam aritmetik), birim çevirme (dönüm, m², litre, kg, °C...), alan/hacim, yüzde/KDV, tarih farkı. Koordinat dönüşümü henüz yok.
 - **PDF / metin özeti**, "ne demek istediğimi anladın mı" tarzı serbest konuşma.
-- Arayüz: tarayıcıda açılan yerel sohbet sayfası (`http://127.0.0.1:8765`), Türkçe; dosyalara dokunan her işlem için Onayla/Reddet kutusu, dosya sürükle-bırak. Başlatma: `py -m asistan.web config.yaml`.
+- Arayüz: tarayıcıda açılan yerel sohbet sayfası (`http://127.0.0.1:8765`), Türkçe; dosyalara dokunan her işlem için Onayla/Reddet kutusu, dosya sürükle-bırak. Başlatma: masaüstündeki Asistan kısayolu (`baslat.bat`).
 
 ## Dürüst sınır
 Yerel 8B model Claude seviyesinde değildir: uzun akıl yürütme, karmaşık kod ve ince Türkçe nüansta zayıf kalır.
 Güçlü olduğu yer: belli, tekrar eden işler + araçlarla kesin işlem. Tasarım buna göre: model az düşünür, araçlar iş yapar.
 
 ## Kurulum (Doğukan döndüğünde)
-`docs/KURULUM.md` — tek `kur.bat` ile hedef: Ollama kur → modeli indir → `D:\Asistan` altına kur → çift tıkla başlat.
+ZIP'i indirip çıkart → **`kur.bat`**'e çift tıkla. Python/Ollama yoksa winget ile kurmayı teklif eder, `D:\Asistan`'a kopyalar, paketleri ve modeli indirir, masaüstüne "Asistan" kısayolu koyar. Sonra her gün kısayola çift tıkla (`baslat.bat`).
+Ayrıntı ve sorun giderme: `docs/KURULUM.md`. (`.bat` dosyaları Windows PC'de henüz test edilmedi.)

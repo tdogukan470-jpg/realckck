@@ -1,0 +1,3 @@
+# Windows betikleri CRLF olarak AYNEN saklanir (donusum yok): ZIP indirmede de CRLF kalsin.
+*.bat -text
+*.ps1 -text
