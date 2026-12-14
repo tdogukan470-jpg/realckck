@@ -304,7 +304,7 @@ def test_yardimcida_silme_cagrisi_yok():
 
 
 # ------------------------------------------------------------ .bat / .ps1 statik denetim
-BAT_DOSYALARI = ["kur.bat", "baslat.bat"]
+BAT_DOSYALARI = ["kur.bat", "baslat.bat", "model_sec.bat"]
 PS_DOSYALARI = ["scripts/kisayol_olustur.ps1"]
 
 

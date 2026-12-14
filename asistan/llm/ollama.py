@@ -10,6 +10,7 @@ burada da ikinci kez kontrol edilir). Kullanıcı verisi internete gitmez.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 from urllib.parse import urlparse
 
@@ -54,7 +55,16 @@ def yaniti_coz(veri: dict) -> LLMYaniti:
         if not ad:
             continue
         cagrilar.append(AracCagrisi(ad=str(ad), argumanlar=_argumanlari_coz(fn.get("arguments"))))
-    return LLMYaniti(icerik=mesaj.get("content") or "", arac_cagrilari=cagrilar)
+    return LLMYaniti(icerik=dusunceyi_ayikla(mesaj.get("content") or ""), arac_cagrilari=cagrilar)
+
+
+_DUSUNCE = re.compile(r"^\s*<think>.*?</think>\s*", re.DOTALL)
+
+
+def dusunceyi_ayikla(icerik: str) -> str:
+    """qwen3 gibi "düşünen" modeller cevabın başına <think>...</think> yazabilir; kullanıcıya gösterilmez.
+    (Gerçek qwen3 ile PC'de test edilmedi; Ollama sürümüne göre düşünce ayrı alanda da gelebilir.)"""
+    return _DUSUNCE.sub("", icerik, count=1)
 
 
 class OllamaLLM:
@@ -120,3 +130,18 @@ class OllamaLLM:
         except httpx.HTTPError as e:
             raise OllamaHatasi("Ollama'ya bağlanılamadı.") from e
         return [m.get("name", "") for m in r.json().get("models", [])]
+
+    def gpu_orani(self) -> float | None:
+        """Bu modelin ekran kartı belleğine (VRAM) sığan oranı, 0-1 (/api/ps). Model yüklü değilse None.
+        1.0'dan küçükse model kısmen işlemcide çalışıyor demektir (yavaşlar)."""
+        try:
+            r = self._istemci.get(f"{self.url}/api/ps")
+            r.raise_for_status()
+            modeller = r.json().get("models", [])
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return None
+        for m in modeller:
+            if m.get("name") in (self.model, f"{self.model}:latest") or m.get("model") == self.model:
+                boyut, vram = m.get("size") or 0, m.get("size_vram") or 0
+                return round(vram / boyut, 3) if boyut else None
+        return None

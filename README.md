@@ -19,4 +19,5 @@ Güçlü olduğu yer: belli, tekrar eden işler + araçlarla kesin işlem. Tasar
 
 ## Kurulum (Doğukan döndüğünde)
 ZIP'i indirip çıkart → **`kur.bat`**'e çift tıkla. Python/Ollama yoksa winget ile kurmayı teklif eder, `D:\Asistan`'a kopyalar, paketleri ve modeli indirir, masaüstüne "Asistan" kısayolu koyar. Sonra her gün kısayola çift tıkla (`baslat.bat`).
+İsteğe bağlı: aday modelleri (`qwen2.5:7b-instruct`, `qwen3:8b`, `llama3.1:8b`) bu PC'de 12 Türkçe görevde ölçüp en iyisini seçmek için **`model_sec.bat`**.
 Ayrıntı ve sorun giderme: `docs/KURULUM.md`. (`.bat` dosyaları Windows PC'de henüz test edilmedi.)

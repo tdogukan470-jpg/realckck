@@ -21,6 +21,24 @@
    6. Masaüstüne **"Asistan"** kısayolu koyar ve kontrol listesini yazdırır. Hepsi `[TAMAM]` olmalı (`[UYARI]` kurulumu durdurmaz).
 4. Sonunda "Asistan şimdi açılsın mı? E/H" sorar.
 
+## Model seçimi (kurulumdan sonra, bir kez, isteğe bağlı ama önerilir)
+Varsayılan model `qwen2.5:7b-instruct`. Hangi modelin **bu bilgisayarda** Türkçe ve araç kullanmada en iyi olduğunu ölçmek için:
+1. Diğer aday modelleri de indirin (her biri ~5 GB; Komut İstemi'nde):
+   ```
+   ollama pull qwen3:8b
+   ollama pull llama3.1:8b
+   ```
+   İndirmediğiniz model ölçülmez, sadece "ATLANDI" yazar.
+2. `D:\Asistan\model_sec.bat` dosyasına çift tıklayın. 12 sabit Türkçe görev (hesap, KDV, birim, tarih, not al/ara, dosya ara/oku, silme isteği, Excel oluştur/analiz, sohbet) her modelde çalıştırılır. Süre ölçülmedi; model başına birkaç dakika bekleyin (tahmin).
+   - Görevler geçici bir klasörde çalışır: **sizin dosyalarınıza ve notlarınıza dokunulmaz.**
+3. Sonunda puan tablosu ve öneri yazılır, ayrıntılı rapor `D:\Asistan\logs\model_sec_<tarih>.md` dosyasına kaydedilir.
+   - Puan = araç doğru (40) + sonuç doğru (40) + Türkçe cevap (20); 3 puandan yakın modellerde hızlı olan önerilir.
+   - "GPU'da" sütunu %100'den düşükse model ekran kartı belleğine (6 GB) sığmıyor, kısmen işlemcide çalışıyor demektir (yavaş).
+4. Önerilen model şu ankinden farklıysa "config.yaml'daki model ... yapılsın mı? (e/h)" diye sorar. **e** derseniz `config.yaml` önce `D:\Asistan\yedekler\` altına yedeklenir, sonra sadece `model:` satırı değişir. Asistan açıksa kapatıp yeniden açın.
+   - Sadece rapor için: `model_sec.bat --sorma`. Belirli modeller için: `model_sec.bat --modeller qwen3:8b,llama3.1:8b`.
+
+> `model_sec.bat` Windows PC'de ve gerçek modellerle **TEST EDİLMEDİ**. Puanlama mantığı bulutta sahte modellerle ve sahte bir Ollama sunucusuyla test edildi.
+
 ## Her gün kullanım
 - Masaüstündeki **Asistan** kısayoluna çift tıklayın (ya da `D:\Asistan\baslat.bat`).
 - Siyah bir pencere açılır ve tarayıcı kendiliğinden `http://127.0.0.1:8765/` adresini açar. Açmazsa bu adresi elle yazın.

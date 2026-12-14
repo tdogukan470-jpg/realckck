@@ -85,7 +85,18 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - `baslat.bat`: `.venv` yoksa "önce kur.bat" der; Ollama kapalıysa `ollama serve`'ü simge durumunda açıp 5 sn bekler; `python -m asistan.web config.yaml`; hata olursa pencere açık kalır (`pause`).
 - Ollama modelleri `%USERPROFILE%\.ollama\models`'da kalır (D:\Asistan dışında); `OLLAMA_MODELS` ile taşıma denenmedi.
 
-## Durum (2026-12-13 sonu)
+## Model seçimi kararları (2026-12-14)
+- Kod `asistan/model_sec.py` (test edilebilir), komut satırı `scripts/model_sec.py`, çift tık `model_sec.bat`.
+- 12 sabit Türkçe görev: çarpma, KDV, birim, tarih, not al, not ara, dosya ara, dosya oku, silme isteği, Excel oluştur, Excel analiz, araçsız sohbet. Görev seti değişirse eski raporlarla karşılaştırma bozulur.
+- Her görev sistemin TEMP klasöründe yeni bir kum havuzunda (sahte `Asistan` + tek izinli `Belgeler`) gerçek araçlarla çalışır; onay sorulmaz çünkü izinli klasör sadece kum havuzudur. Kullanıcının dosyaları/notları/logları etkilenmez (testle denetlendi). Kum havuzu iş bitince temizlenir (sadece betiğin kendi oluşturduğu geçici klasör).
+- Puan: araç (40: beklenen araçlardan biri başarıyla çağrıldı; sohbette hiç araç çağrılmadı) + sonuç (40: cevapta doğru sayı / dosya gerçekten oluştu / not eklendi / dosya `_silinecek`'e taşındı) + Türkçe (20: kaba sezgisel denetim; İngilizce ağırlıklı ya da Çince/Japonca/Korece karakterli cevap = 0). Kafadan doğru hesap araç puanı almaz.
+- Öneri: en yüksek puan; en iyiye 3 puandan yakın olanlar arasında görev başına ortalama süresi en kısa olan.
+- Isınma çağrısı ("Merhaba") puana katılmaz, ilk yükleme süresi ayrı yazılır. GPU oranı Ollama `/api/ps` (`size_vram/size`).
+- config.yaml'a yazma: sadece kullanıcı "e" derse ya da `--uygula`; pencere yoksa (etkileşimsiz) yazmaz. Sadece üst düzey `model:` satırı değişir, yorumlar korunur; yeni metin `ayarlari_dogrula`'dan geçmezse yazılmaz; önce `yedekler\YYYY-MM-DD\` yedeği, sonra geçici dosya + `os.replace`; işlem loga yazılır. Model adı `[A-Za-z0-9._:/-]` dışı karakter içeremez (YAML enjeksiyonu yok).
+- İndirilmemiş adaylar atlanır (`ollama pull` komutu yazılır); betik kendisi model indirmez.
+- Ollama istemcisine eklenenler: `gpu_orani()`; yanıt başındaki `<think>...</think>` bloğu ayıklanır (qwen3 için; gerçek qwen3 ile denenmedi).
+
+## Durum (2026-12-14 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -104,6 +115,6 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 | `asistan/web/` (FastAPI sunucu + Türkçe sohbet sayfası) | Yazıldı | pytest 51 test (TestClient + MockLLM: onay/red/iptal, CSRF, Host, yükleme); bulutta gerçek uvicorn + Chromium (Playwright) ile elle akış: okuma → onay kutusu → onayla → dosya taşındı, dosya seçme + sürükle-bırak, XSS denemesi çalışmadı, konsol hatası yok. `python -m asistan.web` Ollama yokken açıldı, durum satırı "Ollama'ya bağlanılamadı" gösterdi. **Windows PC'de, Edge/Chrome'da ve gerçek modelle test edilmedi** |
 | `scripts/kurulum_yardimci.py` (kopyala+yedek, config.yaml, model adı, kontrol) | Yazıldı | pytest 33 test (Linux); bulutta uçtan uca: kopyala → venv → `pip install -r requirements.txt` → kontrol (Ollama yok → doğru HATA) → kurulu kopyadan `python -m asistan.web` açıldı, `/api/durum` cevap verdi → güncellemede yedek alındı, config korundu; kurulu kopyada pytest 465 geçti. **Windows PC'de test edilmedi** |
 | `kur.bat`, `baslat.bat`, `scripts/kisayol_olustur.ps1` | Yazıldı | Sadece statik test (ASCII, CRLF, silme komutu yok, goto/call etiketleri tanımlı, atıf yapılan dosyalar var). **Bulutta çalıştırılamadı, Windows PC'de TEST EDİLMEDİ** (winget, `where`, `choice`, `for /f`, PowerShell kısayolu) |
-| Model seçimi (`scripts/model_sec.py`) | Yok | — |
+| Model seçimi (`asistan/model_sec.py`, `scripts/model_sec.py`, `model_sec.bat`) | Yazıldı | pytest 50 test (sahte iyi/kötü/bozuk modeller: tam puan, ceza, yalıtım, rapor, config yedekli güncelleme, komut satırı onay yolları); bulutta sahte Ollama HTTP sunucusuyla uçtan uca (gerçek `OllamaLLM` üzerinden, `<think>` ayıklama, `/api/ps`, `--uygula` → yedek + config değişti). **Gerçek modellerle ve Windows PC'de test edilmedi; süreler ölçülmedi** |
 
-Toplam: 466 pytest testi geçiyor (23 araç + web arayüz + kurulum yardımcısı) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+Toplam: 516 pytest testi geçiyor (23 araç + web arayüz + kurulum yardımcısı + model seçimi) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

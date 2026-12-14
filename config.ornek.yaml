@@ -9,7 +9,7 @@ kok_dizin: 'D:\Asistan'
 izinli_klasorler:
   - 'D:\'
 
-# Yerel model (Ollama). Kurulum günü scripts/model_sec.py ile kesinleşecek.
+# Yerel model (Ollama). Hangisinin en iyi olduğunu ölçmek için: model_sec.bat (bkz. docs/KURULUM.md).
 model: 'qwen2.5:7b-instruct'
 ollama_url: 'http://127.0.0.1:11434'
 
