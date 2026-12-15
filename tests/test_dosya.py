@@ -11,6 +11,7 @@ import pytest
 from asistan.ajan import Ajan
 from asistan.araclar import AracKaydi
 from asistan.araclar.dosya import (
+    AZAMI_METIN,
     SILINECEK_KAYIT,
     dosya_araclari,
     dosya_ara,
@@ -216,11 +217,34 @@ def test_oku_desteklenmeyen_ve_klasor(dolu):
 
 def test_oku_uzun_metin_parcali(dolu):
     p = dolu["belgeler"] / "uzun.txt"
-    p.write_text("a" * 25000, encoding="utf-8")
+    p.write_text("a" * (AZAMI_METIN + 1500), encoding="utf-8")
     s1 = dosya_oku(dolu["ayarlar"], str(p))
-    assert len(s1["metin"]) == 20000 and s1["devami_var"] and s1["sonraki_baslangic"] == 20000
-    s2 = dosya_oku(dolu["ayarlar"], str(p), baslangic=20000)
-    assert len(s2["metin"]) == 5000 and "devami_var" not in s2
+    assert len(s1["metin"]) == AZAMI_METIN and s1["devami_var"] and s1["sonraki_baslangic"] == AZAMI_METIN
+    # Devam bilgisi metinden önce gelir (sonuç kesilse bile kaybolmasın).
+    anahtarlar = list(s1)
+    assert anahtarlar.index("devami_var") < anahtarlar.index("metin") == len(anahtarlar) - 1
+    s2 = dosya_oku(dolu["ayarlar"], str(p), baslangic=AZAMI_METIN)
+    assert len(s2["metin"]) == 1500 and "devami_var" not in s2
+
+
+def test_oku_uzun_pdf_parcali_hepsi_okunur(dolu):
+    """Uzun PDF: sonraki_baslangic ile ilerleyince her sayfa en az bir kez görülür, sonda devami yok."""
+    from pdf_yardimci import pdf_yaz
+
+    p = pdf_yaz(dolu["belgeler"] / "uzun.pdf",
+                [[f"SAYFA-{i:02d}"] + [f"satir {j} " * 8 for j in range(20)] for i in range(1, 26)])
+    gorulen, bas, tur = set(), 0, 0
+    while True:
+        tur += 1
+        s = dosya_oku(dolu["ayarlar"], str(p), baslangic=bas)
+        gorulen.update(x for x in s["metin"].split() if x.startswith("SAYFA-"))
+        if not s.get("devami_var"):
+            break
+        assert s["sonraki_baslangic"] > bas
+        bas = s["sonraki_baslangic"]
+        assert tur < 50
+    assert gorulen == {f"SAYFA-{i:02d}" for i in range(1, 26)}
+    assert s["sayfa_sayisi"] == 25 and isinstance(s["toplam_karakter"], int)
 
 
 def test_oku_izin_disi(dolu):
@@ -343,7 +367,7 @@ def test_duzen_onerisi_hicbir_sey_tasimaz(dolu):
     s = klasor_duzen_onerisi(dolu["ayarlar"], str(b))
     assert sorted(p.name for p in b.iterdir()) == once
     assert s["ozet"]["PDF"] == 2 and s["ozet"]["Belgeler"] == 3 and s["ozet"]["Tablolar"] == 1
-    assert all("Projeler" not in o["kaynak"] for o in s["plan"])  # alt klasörlere dokunmaz
+    assert all(o["dosya"] != "plan.md" for o in s["plan"])  # alt klasörlere dokunmaz
 
 
 def test_duzen_uygula_tur(dolu):

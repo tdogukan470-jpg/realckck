@@ -481,6 +481,9 @@ def _yuvarla(d: Decimal) -> float | int:
     return int(f) if f == int(f) and abs(f) < 1e15 else f
 
 
+TOPLAM_ETIKETLERI = {"toplam", "genel toplam", "ara toplam", "total", "grand total", "subtotal", "toplamlar"}
+
+
 def xlsx_analiz(
     ayarlar: Ayarlar,
     yol: str,
@@ -514,10 +517,13 @@ def xlsx_analiz(
             ws = kitap.worksheets[0]
         fws = formul_kitabi[ws.title]
         satirlar = []
+        toplam_formullu: set[int] = set()  # =SUM(...) içeren satırlar (0 tabanlı sıra)
         for i, (r, fr) in enumerate(zip(ws.iter_rows(values_only=True), fws.iter_rows(values_only=True)), 1):
             if i > AZAMI_ANALIZ_SATIRI + baslik_satiri:
                 break
             satirlar.append(list(r))
+            if any(isinstance(f, str) and f.replace(" ", "").upper().startswith(("=SUM(", "=TOPLA(")) for f in fr):
+                toplam_formullu.add(i - 1)
             # Formül var ama kayıtlı sonucu yok: dosya hiç Excel'de açılıp kaydedilmemiş.
             hesaplanmamis += sum(1 for v, f in zip(r, fr) if v is None and isinstance(f, str) and f.startswith("="))
     finally:
@@ -532,7 +538,20 @@ def xlsx_analiz(
     else:
         ham_basliklar = []
         veri = satirlar
-    veri = [r for r in veri if any(v not in (None, "") for v in r)]
+    # Toplam satırları veri değildir: sayılırsa toplam iki katına çıkar (Excel'de açılıp kaydedilmiş
+    # dosyada =SUM sonucu da hücrede durur). İlk hücresi "Toplam/Genel Toplam/Total" olan ya da
+    # =SUM/=TOPLA formülü içeren satırlar atlanır.
+    atlanan_toplam = []
+    temiz_veri = []
+    for sira, r in enumerate(veri, start=baslik_satiri):
+        ilk = next((v for v in r if v not in (None, "")), None)
+        etiket = sadelestir(str(ilk)).strip().rstrip(":").strip() if isinstance(ilk, str) else ""
+        if sira in toplam_formullu or etiket in TOPLAM_ETIKETLERI:
+            if any(v not in (None, "") for v in r):
+                atlanan_toplam.append(sira + 1)
+            continue
+        temiz_veri.append(r)
+    veri = [r for r in temiz_veri if any(v not in (None, "") for v in r)]
     genislik = max([len(ham_basliklar)] + [len(r) for r in veri] + [0])
     basliklar = []
     for j in range(genislik):
@@ -562,6 +581,9 @@ def xlsx_analiz(
     sonuc: dict[str, Any] = {
         "yol": str(p), "sayfa": ws.title, "sayfalar": adlar, "satir_sayisi": len(veri), "sutunlar": sutunlar,
     }
+    if atlanan_toplam:
+        sonuc["toplam_satiri_atlandi"] = (f"{', '.join(map(str, atlanan_toplam[:10]))}. satır toplam satırı "
+                                          "olduğu için hesaba katılmadı (iki kez sayılmasın).")
     if len(satirlar) > AZAMI_ANALIZ_SATIRI:
         sonuc["uyari"] = f"İlk {AZAMI_ANALIZ_SATIRI} satır analiz edildi."
     if hesaplanmamis:

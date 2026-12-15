@@ -19,7 +19,7 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Araç argümanları çağrıdan önce JSON şemasına göre doğrulanır (zorunlu/bilinmeyen/tip/enum); "5" → 5, "3,5" → 3.5 gibi güvenli düzeltmeler yapılır.
 - Hata (bilinmeyen araç, hatalı argüman, izin hatası, araç istisnası) modele Türkçe mesajla döner; art arda 3 tur hata → dur. En fazla 8 adım; aşılırsa araçsız özet istenir.
 - Küçük modellerin metin olarak yazdığı araç çağrıları (```json``` / `<tool_call>`) yakalanır; yanlış pozitif olmasın diye metnin tamamı çağrı olmalı ve araç kayıtlı olmalı.
-- Araç sonucu modele en fazla 6000 karakter gönderilir (bağlam taşmasın).
+- Araç sonucu modele en fazla 6000 karakter gönderilir (bağlam taşmasın). 2026-12-15'ten beri kesme yapıyı bozmaz: `sonucu_sigdir` geçerli JSON üretir (bkz. aşağı).
 - Her araç çağrısı `arac:<ad>` olarak işlem loguna yazılır.
 
 ## Dosya araçları kararları (2026-12-08)
@@ -28,7 +28,7 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Taşımada hedef ezilmez (`_1`, `_2` eki); bu yüzden taşımada yedek gerekmez. Üst klasörler otomatik açılır. Farklı sürücüler arası taşımada `shutil.move` kopyalayıp kaynağı kaldırır (normal taşıma davranışı).
 - Gezinme: kısayol/junction izlenmez ve listelenmez; gizli/sistem dosyaları (`$RECYCLE.BIN`, `System Volume Information`, gizli nitelikli) atlanır; D:\Asistan listede/aramada görünmez. Aramada en fazla 50.000 öğeye bakılır, derinlik ≤ 20.
 - Arama Türkçe karakter ve büyük/küçük harf duyarsız ("odev" → "Ödev Notları.txt"). İçerik araması sadece metin dosyalarında (≤ 2 MB).
-- Okuma: txt/md/csv... (UTF-8, BOM, yoksa cp1254), PDF (pypdf; taranmış PDF'te OCR yok, uyarı döner), DOCX (paragraf + tablolar), XLSX (openpyxl, sayfa başına ilk 200 satır; formüllerin son kaydedilmiş değeri). Tek seferde 20.000 karakter, `baslangic` ile devamı. Eski .doc/.xls okunmaz. 50 MB üstü okunmaz.
+- Okuma: txt/md/csv... (UTF-8, BOM, yoksa cp1254), PDF (pypdf; taranmış PDF'te OCR yok, uyarı döner), DOCX (paragraf + tablolar), XLSX (openpyxl, sayfa başına ilk 200 satır; formüllerin son kaydedilmiş değeri). Tek seferde 4.000 karakter (2026-12-15'te 20.000'den düşürüldü, bkz. senaryo testleri), `baslangic` ile devamı. Eski .doc/.xls okunmaz. 50 MB üstü okunmaz.
 - Klasör düzeni iki adım: `klasor_duzen_onerisi` hiçbir şey taşımaz; `klasor_duzenle_uygula` aynı planı yeniden hesaplayıp uygular (model büyük liste taşımak zorunda kalmaz). Sadece üst seviyedeki dosyalar, alt klasörlere dokunulmaz. Onay butonu arayüzle (madde 7) gelecek; şimdilik onay sadece sistem talimatına/araç açıklamasına dayanıyor.
 
 ## Not/günlük kararları (2026-12-09)
@@ -96,7 +96,18 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - İndirilmemiş adaylar atlanır (`ollama pull` komutu yazılır); betik kendisi model indirmez.
 - Ollama istemcisine eklenenler: `gpu_orani()`; yanıt başındaki `<think>...</think>` bloğu ayıklanır (qwen3 için; gerçek qwen3 ile denenmedi).
 
-## Durum (2026-12-14 sonu)
+## Uçtan uca senaryo testleri ve bulunan kırıklar (2026-12-15)
+- `tests/test_senaryolar.py`: web API (TestClient) + gerçek araçlar + sahte model. Sahte model sabit yanıt vermez; bir önceki aracın **modele giden mesaj metnini** okuyup sonraki çağrıyı ondan üretir. Her senaryoda "hiçbir araç sonucu modele kesilmiş/bozuk JSON gitmedi" denetlenir. Testler için bağımlılıksız PDF üretici: `tests/pdf_yardimci.py`.
+- Senaryolar: (1) Belgeler'deki faturaları (PDF + DOCX + TXT) Excel'e dök: dosya_ara → 3× dosya_oku → hesapla ("1.250,50 + 980,25 + 2.400,00") → xlsx_olustur (onay) → xlsx_analiz; (2) iki not al → bugünü özetle (geçmiş korunuyor) → Markdown'a dışa aktar (onay); (3) PDF'i arayüzden yükle → parça parça oku → özetle (3, 12, 30 sayfa); (4) Masaüstünü türe göre düzenle: öneri (onaysız, hiçbir şey taşınmaz) → "evet uygula" → onay → 7 dosya taşındı, alt klasöre dokunulmadı / reddedilince hiçbir şey taşınmadı; (5) 150 dosyalı klasör önerisi.
+- **Bulunan kırık 1 (düzeltildi):** `dosya_oku` 20.000 karakter döndürüyordu ama ajan araç sonucunu 6.000 karakterde düz kesiyordu → model 12 sayfalık PDF'in 7-12. sayfalarını hiç görmüyordu, `devami_var` alanı da kesilip kayboluyordu (model PDF'i tam okudum sanıyordu). Düzeltme: parça 4.000 karakter; `devami_var`/`sonraki_baslangic`/`talimat` metinden ÖNCE gelir.
+- **Bulunan kırık 2 (düzeltildi):** PDF okuyucu ilk ~20.000 karakterden sonra sayfa çıkarmayı bırakıyordu; `baslangic` ile devam edilse bile sonraki sayfalara hiç ulaşılamıyordu. Düzeltme: `baslangic + 4000` karaktere kadar çıkarır; sayfa kaldıysa `devami_var` (toplam karakter "en az N" olarak yazılır).
+- **Bulunan kırık 3 (düzeltildi):** Düz kesme JSON'u bozuyordu (150 dosyalı klasör önerisinde geçersiz JSON). Düzeltme: `ajan.sonucu_sigdir` — sığmazsa önce 10'dan çok öğeli en büyük liste yarıya iner ("...[N öğe daha var]"), yoksa en uzun metin kısalır ("[kısaltıldı: X karakterin ilk Y karakteri]"), en üste "uydurma, eksik olduğunu söyle" uyarısı eklenir; sonuç her zaman geçerli JSON. Az sayıda uzun not varsa hepsi görünür, her biri kısalır.
+- **Bulunan kırık 4 (düzeltildi):** `xlsx_analiz` TOPLAM satırını veri sayıyordu → Excel'de açılıp kaydedilmiş (formül sonucu hücrede duran) ya da elle "Genel Toplam" satırı yazılmış dosyada toplam iki katına çıkardı. Düzeltme: ilk dolu hücresi Toplam/Genel Toplam/Ara Toplam/Total olan ya da `=SUM(`/`=TOPLA(` içeren satırlar atlanır, `toplam_satiri_atlandi` ile söylenir.
+- `klasor_duzen_onerisi` planı modele kısa gider (en fazla 40 dosya, sadece `dosya` + `klasor`; `plan_gosterilen`); uygulama yine bütün dosyalara yapılır. `klasor_duzenle_uygula` sonucuna klasör başına `ozet` eklendi.
+- **Bilinen eksik (açık):** ~40.000 karakterlik (≈30 sayfa) PDF bir turda okunamaz: 4.000'lik parçalarla 10 okuma gerekir, adım sınırı 8. Ayrıca bağlam: araç tanımları tek başına ~12.000 karakter (ölçüldü), 12 sayfalık PDF okununca son çağrıda mesajlar ~15.400 karakter (ölçüldü) → 8192 token sınırına yakın ya da üstünde olabilir (token sayısı TAHMİN, ölçülmedi; Ollama taşınca baştaki mesajları atar). Çözüm önerisi NEXT_ACTIONS'ta: parça parça özetleyen `belge_ozetle` aracı. Test `xfail(strict)` olarak duruyor.
+- **Bilinen davranış (açık):** `klasor_duzenle_uygula` planı yeniden hesaplar; öneri ile onay arasında klasöre yeni dosya gelirse o da taşınır. Onay kutusunda sadece klasör + yöntem görünür, dosya listesi görünmez.
+
+## Durum (2026-12-15 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -117,4 +128,6 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 | `kur.bat`, `baslat.bat`, `scripts/kisayol_olustur.ps1` | Yazıldı | Sadece statik test (ASCII, CRLF, silme komutu yok, goto/call etiketleri tanımlı, atıf yapılan dosyalar var). **Bulutta çalıştırılamadı, Windows PC'de TEST EDİLMEDİ** (winget, `where`, `choice`, `for /f`, PowerShell kısayolu) |
 | Model seçimi (`asistan/model_sec.py`, `scripts/model_sec.py`, `model_sec.bat`) | Yazıldı | pytest 50 test (sahte iyi/kötü/bozuk modeller: tam puan, ceza, yalıtım, rapor, config yedekli güncelleme, komut satırı onay yolları); bulutta sahte Ollama HTTP sunucusuyla uçtan uca (gerçek `OllamaLLM` üzerinden, `<think>` ayıklama, `/api/ps`, `--uygula` → yedek + config değişti). **Gerçek modellerle ve Windows PC'de test edilmedi; süreler ölçülmedi** |
 
-Toplam: 516 pytest testi geçiyor (23 araç + web arayüz + kurulum yardımcısı + model seçimi) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+| Uçtan uca senaryolar (`tests/test_senaryolar.py`) | Yazıldı | 7 senaryo testi geçti + 1 bilinen eksik (30 sayfalık PDF, xfail). Sahte modelle; **gerçek modelle test edilmedi** (gerçek model aynı adımları seçmeyebilir) |
+
+Toplam: 530 pytest testi geçiyor + 1 bilinen eksik xfail (23 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

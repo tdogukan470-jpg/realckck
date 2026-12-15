@@ -238,3 +238,44 @@ def test_ayni_arac_iki_kez_kaydedilemez():
     k = _kayit()
     with pytest.raises(ValueError):
         k.ekle(Arac("topla", "", _topla))
+
+
+# --- sonucu_sigdir: modele giden sonuç kısaltılsa da geçerli JSON kalır ---
+
+def test_sigdir_kisa_sonuca_dokunmaz():
+    from asistan.ajan import sonucu_sigdir
+
+    g = {"basarili": True, "sonuc": {"a": 1, "metin": "ç" * 100}}
+    assert json.loads(sonucu_sigdir(g)) == g
+
+
+def test_sigdir_uzun_liste_yariya_iner_ve_kalani_soyler():
+    from asistan.ajan import AZAMI_SONUC_KARAKTER, sonucu_sigdir
+
+    g = {"basarili": True, "sonuc": {"toplam": 300, "ogeler": [{"ad": f"dosya_{i}.pdf", "boyut": "1 KB"} for i in range(300)]}}
+    t = sonucu_sigdir(g)
+    assert len(t) <= AZAMI_SONUC_KARAKTER
+    j = json.loads(t)
+    ogeler = j["sonuc"]["ogeler"]
+    assert ogeler[0]["ad"] == "dosya_0.pdf" and "öğe daha var" in ogeler[-1]
+    gosterilen = len(ogeler) - 1
+    assert str(300 - gosterilen) in ogeler[-1]
+    assert j["sonuc"]["toplam"] == 300 and "uyari" in j and list(j)[0] == "uyari"
+
+
+def test_sigdir_az_sayida_uzun_metinde_hepsi_kalir():
+    """3 uzun not: liste kesilmez, her notun metni kısalır (model 3 notun da varlığını görür)."""
+    from asistan.ajan import AZAMI_SONUC_KARAKTER, sonucu_sigdir
+
+    g = {"basarili": True, "sonuc": {"notlar": [{"id": i, "metin": "ş" * 9000} for i in range(3)]}}
+    j = json.loads(sonucu_sigdir(g))
+    assert [n["id"] for n in j["sonuc"]["notlar"]] == [0, 1, 2]
+    assert all("kısaltıldı: 9000 karakterin" in n["metin"] for n in j["sonuc"]["notlar"])
+    assert len(sonucu_sigdir(g)) <= AZAMI_SONUC_KARAKTER
+
+
+def test_sigdir_sonuc_duz_metin():
+    from asistan.ajan import AZAMI_SONUC_KARAKTER, sonucu_sigdir
+
+    t = sonucu_sigdir({"basarili": True, "sonuc": "x\n" * 10000})
+    assert len(t) <= AZAMI_SONUC_KARAKTER and "kısaltıldı" in json.loads(t)["sonuc"]

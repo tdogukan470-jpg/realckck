@@ -130,9 +130,101 @@ def icerikten_arac_cagrilari(icerik: str, kayit: AracKaydi) -> list[AracCagrisi]
 
 
 def _kisalt(metin: str) -> str:
+    """Son çare: düz metni keser (yapı bilinmiyorsa)."""
     if len(metin) <= AZAMI_SONUC_KARAKTER:
         return metin
     return metin[:AZAMI_SONUC_KARAKTER] + f"\n...[kısaltıldı, toplam {len(metin)} karakter]"
+
+
+def _json(deger: Any) -> str:
+    return json.dumps(deger, ensure_ascii=False, default=str)
+
+
+_KISA_METIN = re.compile(r" \.\.\.\[kısaltıldı: (\d+) karakterin ilk \d+ karakteri\]$")
+
+
+def _isaret_mi(x: Any) -> bool:
+    return isinstance(x, str) and x.startswith("...[") and "öğe daha var" in x
+
+
+def _adaylar(deger: Any, yol: tuple = ()):
+    """İç içe yapıdaki kısaltılabilir parçalar: (tür, boyut, yol). Tür: 'liste' | 'metin'."""
+    if isinstance(deger, str) and len(deger) > 200:
+        yield ("metin", len(deger), yol)
+    elif isinstance(deger, list):
+        if sum(1 for x in deger if not _isaret_mi(x)) > 1:
+            yield ("liste", len(_json(deger)), yol)
+        for i, v in enumerate(deger):
+            yield from _adaylar(v, yol + (i,))
+    elif isinstance(deger, dict):
+        for k, v in deger.items():
+            yield from _adaylar(v, yol + (k,))
+
+
+def _kisaltilacak(deger: Any) -> tuple | None:
+    """Önce çok öğeli (>10) en büyük liste yarıya iner (öğe listeleri), yoksa en uzun metin
+    kısalır (az sayıda uzun not/metin: hepsi görünsün, her biri kısalsın), yoksa kalan liste."""
+    adaylar = list(_adaylar(deger))
+    if not adaylar:
+        return None
+
+    def oge_sayisi(yol: tuple) -> int:
+        d = deger
+        for k in yol:
+            d = d[k]
+        return len(d)
+
+    uzun_listeler = [a for a in adaylar if a[0] == "liste" and oge_sayisi(a[2]) > 10]
+    metinler = [a for a in adaylar if a[0] == "metin"]
+    for grup in (uzun_listeler, metinler, adaylar):
+        if grup:
+            return max(grup, key=lambda a: a[1])[2]
+    return None
+
+
+def sonucu_sigdir(govde: dict, sinir: int = AZAMI_SONUC_KARAKTER) -> str:
+    """Araç sonucunu modele GEÇERLİ JSON olarak sığdırır.
+
+    Düz kesme JSON'u bozar ve sondaki alanları (örn. "devami_var") sessizce yok eder; model
+    eksik veriyi tam sanar. Burada en uzun listeler/metinler adım adım yarıya indirilir, nereden
+    ne kadar atıldığı yazılır ve en üste bir uyarı eklenir.
+    """
+    metin = _json(govde)
+    if len(metin) <= sinir:
+        return metin
+    kopya = json.loads(metin)
+    for _ in range(60):
+        yol = _kisaltilacak(kopya)
+        if yol is None:
+            break
+        ebeveyn: Any = kopya
+        for k in yol[:-1]:
+            ebeveyn = ebeveyn[k]
+        anahtar = yol[-1]
+        deger = ebeveyn[anahtar]
+        if isinstance(deger, str):
+            m = _KISA_METIN.search(deger)
+            asil_uzunluk = int(m.group(1)) if m else len(deger)
+            govde_metni = deger[: m.start()] if m else deger
+            yari = max(100, len(govde_metni) // 2)
+            ebeveyn[anahtar] = (govde_metni[:yari]
+                                + f" ...[kısaltıldı: {asil_uzunluk} karakterin ilk {yari} karakteri]")
+        else:
+            ozgun = [x for x in deger if not _isaret_mi(x)]
+            onceki = 0
+            if len(ozgun) < len(deger):
+                m = re.search(r"(\d+) öğe", deger[-1])
+                onceki = int(m.group(1)) if m else 0
+            yari = max(1, len(ozgun) // 2)
+            atilan = len(ozgun) - yari + onceki
+            ebeveyn[anahtar] = ozgun[:yari] + [f"...[{atilan} öğe daha var, sığmadığı için gösterilmedi]"]
+        kopya.pop("uyari", None)
+        kopya = {"uyari": ("Sonuç modele sığmadığı için kısaltıldı. Eksik kısmı uydurma; gerekirse daha dar "
+                           "bir arama/aralık iste ya da kullanıcıya eksik olduğunu söyle."), **kopya}
+        metin = _json(kopya)
+        if len(metin) <= sinir:
+            return metin
+    return _kisalt(metin)
 
 
 class Ajan:
@@ -188,8 +280,7 @@ class Ajan:
             govde = {"basarili": True, "sonuc": satir.sonuc}
         else:
             govde = {"basarili": False, "hata": satir.hata}
-        icerik = json.dumps(govde, ensure_ascii=False, default=str)
-        return {"role": "tool", "tool_name": satir.ad, "content": _kisalt(icerik)}
+        return {"role": "tool", "tool_name": satir.ad, "content": sonucu_sigdir(govde)}
 
     def _onay_gerekir(self, cagri: AracCagrisi) -> Arac | None:
         """Onay gerekiyorsa aracı döndür. Bilinmeyen araç / hatalı argümanda onay sorulmaz

@@ -29,8 +29,12 @@ from ..islem_log import islem_kaydet
 from .kayit import Arac
 
 AZAMI_OKUMA_BAYT = 50 * 1024 * 1024  # 50 MB üstü dosyalar okunmaz
-AZAMI_METIN = 20000  # dosya_oku en fazla bu kadar karakter döndürür
+# dosya_oku bir seferde en fazla bu kadar karakter döndürür. Modele giden araç sonucu en fazla
+# 6000 karakter (ajan.AZAMI_SONUC_KARAKTER, 8192 token bağlam için); JSON kaçışları ve diğer alanlarla
+# birlikte sığsın diye 4000. Daha uzun dosyalar "sonraki_baslangic" ile parça parça okunur.
+AZAMI_METIN = 4000
 AZAMI_ICERIK_ARAMA_BAYT = 2 * 1024 * 1024  # içerikte aramada 2 MB üstü metin dosyası atlanır
+AZAMI_PLAN_GOSTER = 40  # düzen önerisinde modele gösterilen en fazla dosya (tamamı yine uygulanır)
 AZAMI_GEZINTI = 50000  # bir aramada en fazla bu kadar öğeye bakılır
 SILINECEK_KAYIT = "_kayit.jsonl"
 
@@ -202,7 +206,9 @@ def _metin_dosyasi_oku(p: Path) -> str:
     return ham.decode("utf-8", errors="replace")
 
 
-def _pdf_oku(p: Path) -> tuple[str, dict]:
+def _pdf_oku(p: Path, gereken: int = AZAMI_METIN) -> tuple[str, dict]:
+    """Sayfa sayfa metin çıkarır; `gereken` karakteri aşınca durur (büyük PDF'te hepsini okumamak için).
+    Durduysa ve sonraki sayfalar varsa ek["eksik_sayfa"] True olur."""
     from pypdf import PdfReader
 
     okuyucu = PdfReader(str(p))
@@ -216,9 +222,14 @@ def _pdf_oku(p: Path) -> tuple[str, dict]:
         metin = (sayfa.extract_text() or "").strip()
         if metin:
             parcalar.append(f"--- Sayfa {i} ---\n{metin}")
-        if sum(len(x) for x in parcalar) > AZAMI_METIN:
+        if sum(len(x) + 2 for x in parcalar) > gereken and i < len(okuyucu.pages):
+            ek_kalan = True
             break
-    ek = {"sayfa_sayisi": len(okuyucu.pages)}
+    else:
+        ek_kalan = False
+    ek: dict[str, Any] = {"sayfa_sayisi": len(okuyucu.pages)}
+    if ek_kalan:
+        ek["eksik_sayfa"] = True
     if not parcalar:
         ek["uyari"] = "PDF'te metin bulunamadı (taranmış/resim PDF olabilir; OCR yok)."
     return "\n\n".join(parcalar), ek
@@ -279,7 +290,7 @@ def dosya_oku(ayarlar: Ayarlar, yol: str, baslangic: int = 0) -> dict:
     if uz in METIN_UZANTILARI:
         metin = _metin_dosyasi_oku(p)
     elif uz == ".pdf":
-        metin, ek = _pdf_oku(p)
+        metin, ek = _pdf_oku(p, gereken=max(0, baslangic) + AZAMI_METIN)
     elif uz == ".docx":
         metin, ek = _docx_oku(p)
     elif uz in (".xlsx", ".xlsm"):
@@ -290,16 +301,22 @@ def dosya_oku(ayarlar: Ayarlar, yol: str, baslangic: int = 0) -> dict:
         raise ValueError(f"Bu tür okunamıyor: {uz or '(uzantısız)'}. Okunabilenler: {', '.join(sorted(OKUNABILIR))}")
     baslangic = max(0, baslangic)
     parca = metin[baslangic : baslangic + AZAMI_METIN]
-    sonuc = {
-        "yol": str(p),
-        "tur": uz.lstrip("."),
-        "toplam_karakter": len(metin),
-        "metin": parca,
-        **ek,
-    }
-    if baslangic + AZAMI_METIN < len(metin):
+    eksik_sayfa = ek.pop("eksik_sayfa", False)
+    devami = baslangic + AZAMI_METIN < len(metin) or eksik_sayfa
+    sonuc: dict[str, Any] = {"yol": str(p), "tur": uz.lstrip(".")}
+    # Devam bilgisi metinden ÖNCE: sonuç bir yerde kesilse bile model "devamı var"ı görsün.
+    if devami:
         sonuc["devami_var"] = True
-        sonuc["sonraki_baslangic"] = baslangic + AZAMI_METIN
+        sonuc["sonraki_baslangic"] = baslangic + len(parca)
+        sonuc["okunan_aralik"] = f"{baslangic}-{baslangic + len(parca)}"
+        sonuc["talimat"] = ("Dosyanın sadece bir kısmı okundu. Tamamı gerekiyorsa dosya_oku'yu "
+                            "baslangic=sonraki_baslangic ile tekrar çağır.")
+    if eksik_sayfa:
+        sonuc["toplam_karakter"] = f"en az {len(metin)} (PDF'in hepsi henüz okunmadı)"
+    else:
+        sonuc["toplam_karakter"] = len(metin)
+    sonuc.update(ek)
+    sonuc["metin"] = parca
     return sonuc
 
 
@@ -484,8 +501,10 @@ def klasor_duzen_onerisi(ayarlar: Ayarlar, yol: str, yontem: str = "tur") -> dic
         "yontem": yontem,
         "tasinacak_dosya": len(plan),
         "ozet": dict(sorted(ozet.items())),
-        "plan": plan[:100],
         "not": "Hiçbir şey taşınmadı. Kullanıcı onaylarsa klasor_duzenle_uygula aynı yöntemle çağrılır.",
+        # Modele kısa plan: dosya adı + gideceği alt klasör (tam yollar klasor + klasor/dosya'dan çıkar).
+        "plan_gosterilen": min(len(plan), AZAMI_PLAN_GOSTER),
+        "plan": [{"dosya": o["dosya"], "klasor": o["klasor"]} for o in plan[:AZAMI_PLAN_GOSTER]],
     }
 
 
@@ -501,7 +520,9 @@ def klasor_duzenle_uygula(ayarlar: Ayarlar, yol: str, yontem: str = "tur") -> di
         except Exception as e:  # bir dosyanın hatası diğerlerini durdurmasın
             hatalar.append({"dosya": o["dosya"], "hata": f"{type(e).__name__}: {e}"})
     return {"klasor": str(kok), "tasinan": len(tasinan), "hatali": len(hatalar),
-            "ayrinti": tasinan[:100], "hatalar": hatalar}
+            "ozet": dict(sorted(Counter(Path(t["hedef"]).parent.name for t in tasinan).items())),
+            "hatalar": hatalar[:20],
+            "ayrinti": [{"dosya": t["dosya"], "hedef": t["hedef"]} for t in tasinan[:AZAMI_PLAN_GOSTER]]}
 
 
 # ---------------------------------------------------------------- kayıt

@@ -325,3 +325,28 @@ def test_dongu_izinsiz_yol_modele_hata_doner(ay, ortam):
     ])
     sonuc = Ajan(llm, AracKaydi(tum_araclar()), ay).calistir("Masaüstüne yaz")
     assert not sonuc.arac_cagrilari[0].basarili and not (ortam["disari"] / "a.docx").exists()
+
+
+def test_xlsx_analiz_toplam_satirini_iki_kez_saymaz(ay, b):
+    """Excel'de açılıp kaydedilmiş dosyada TOPLAM satırı da sayı içerir; veri sanılırsa toplam 2 katına çıkar."""
+    p = b / "kaydedilmis.xlsx"
+    kitap = openpyxl.Workbook()
+    ws = kitap.active
+    ws.append(["Kalem", "Tutar"])
+    ws.append(["Kira", 5000])
+    ws.append(["Fatura", 1250.5])
+    ws.append(["Genel Toplam:", 6250.5])  # elle yazılmış toplam satırı
+    kitap.save(p)
+    s = O.xlsx_analiz(ay, str(p))
+    tutar = s["sutunlar"][1]
+    assert tutar["toplam"] == 6250.5 and tutar["sayi_adedi"] == 2 and s["satir_sayisi"] == 2
+    assert "4. satır" in s["toplam_satiri_atlandi"]
+
+
+def test_xlsx_analiz_sum_formullu_satiri_atlar(ay, b):
+    p = b / "formullu.xlsx"
+    O.xlsx_olustur(ay, str(p), [{"ad": "S", "basliklar": ["Ad", "Tutar"],
+                                 "satirlar": [["a", 1], ["b", 2]], "toplam_satiri": True}])
+    s = O.xlsx_analiz(ay, str(p))
+    assert s["satir_sayisi"] == 2 and "TOPLAM" not in s["sutunlar"][0]["en_sik"]
+    assert s["sutunlar"][1]["toplam"] == 3
