@@ -76,7 +76,7 @@ def test_arac_cagir_sonucu_modele_ver(ortam):
     # assistant tool_calls mesajı geçmişte olmalı (Ollama sırası)
     idx = s.mesajlar.index(tool_mesaj)
     assert s.mesajlar[idx - 1]["tool_calls"][0]["function"]["name"] == "topla"
-    log = islemleri_oku(ortam["ayarlar"])
+    log = [k for k in islemleri_oku(ortam["ayarlar"]) if k["islem"] != "llm_cagrisi"]
     assert log[-1]["islem"] == "arac:topla" and log[-1]["basarili"] is True
 
 
@@ -110,7 +110,7 @@ def test_izin_hatasi_modele_doner_ve_loglanir(ortam):
     llm = MockLLM([AracCagrisi("listele", {"yol": str(ortam["disari"])}), "Oraya erişemiyorum."])
     s = Ajan(llm, _kayit(), a).calistir("dışarıyı listele")
     assert _arac_icerikleri(s.mesajlar)[0]["hata"].startswith("İzin yok")
-    log = islemleri_oku(a)[-1]
+    log = [k for k in islemleri_oku(a) if k["islem"] != "llm_cagrisi"][-1]
     assert log["basarili"] is False and "İzin yok" in log["hata"]
 
 

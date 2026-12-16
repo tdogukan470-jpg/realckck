@@ -107,7 +107,17 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - **Bilinen eksik (açık):** ~40.000 karakterlik (≈30 sayfa) PDF bir turda okunamaz: 4.000'lik parçalarla 10 okuma gerekir, adım sınırı 8. Ayrıca bağlam: araç tanımları tek başına ~12.000 karakter (ölçüldü), 12 sayfalık PDF okununca son çağrıda mesajlar ~15.400 karakter (ölçüldü) → 8192 token sınırına yakın ya da üstünde olabilir (token sayısı TAHMİN, ölçülmedi; Ollama taşınca baştaki mesajları atar). Çözüm önerisi NEXT_ACTIONS'ta: parça parça özetleyen `belge_ozetle` aracı. Test `xfail(strict)` olarak duruyor.
 - **Bilinen davranış (açık):** `klasor_duzenle_uygula` planı yeniden hesaplar; öneri ile onay arasında klasöre yeni dosya gelirse o da taşınır. Onay kutusunda sadece klasör + yöntem görünür, dosya listesi görünmez.
 
-## Durum (2026-12-15 sonu)
+## Belge özeti ve bağlam ölçümü kararları (2026-12-16)
+- Yeni araç `belge_ozetle` (`asistan/araclar/belge.py`): PDF/DOCX/TXT/MD/XLSX metni ~3.000 karakterlik parçalara bölünür (satır sınırında; PDF'te parça etiketine sayfa aralığı yazılır), her parça modele **ayrı, araç tanımı olmayan, 2 mesajlık** (sistem + parça) bir çağrıyla özetletilir; parça özetleri toplamı 6.000 karakteri aşarsa gruplar hâlinde kademeli birleştirilir (en fazla 6 kademe, model geveze yazarsa her ara özet 1.500 karakterde kesilir → döngü her zaman biter); sonra tek son özet. Ajanın bağlamına **sadece son özet** girer (tek araç çağrısı = 1 adım).
+- Seçenekler: `odak` (örn. "tarihler ve tutarlar", sistem mesajına eklenir), `uzunluk` kisa/orta/uzun (parça 3/5/8, son özet 5/10/15 madde), `baslangic`. Bir seferde en fazla 150.000 karakter (~50 parça) özetlenir; fazlası `devami_var` + `sonraki_baslangic` + uyarı ile bildirilir.
+- Dosyaya dokunmaz → onay istemez. İzin denetimi diğer okuma araçlarıyla aynı (`okunacak_dosya`): izinli klasör dışındaki dosyanın içeriği modele hiç gitmez (testli).
+- Araçlara model erişimi: `Arac.llm_gerekir=True` ise ajan fonksiyonu `llm=` ile çağırır. `llm` şemada yoktur; model bu parametreyi veremez ("bilinmeyen parametre" hatası, testli).
+- `dosya.py`: `okunacak_dosya()` + `metin_cikar()` ortak hâle getirildi (dosya_oku ve belge_ozetle aynı okuyucuyu kullanır).
+- Ajan sistem mesajına "belge özetinde belge_ozetle kullan" kuralı eklendi.
+- **Bağlam ölçümü:** her model çağrısı (`ajan`, `ajan_adim_siniri`, `belge_ozetle`) `logs/islem_gecmisi.jsonl`'a `islem: "llm_cagrisi"` olarak yazılır: mesaj sayısı, mesaj karakteri, araç tanımı karakteri ve Ollama verirse `prompt_eval_count` (gerçek token), `eval_count`, `sure_sn`, `num_ctx`. `prompt_eval_count ≥ %90 num_ctx` ise `baglam_uyarisi` (Ollama istemin başını kesmiş olabilir). Ollama alan adları belgelerden; **gerçek Ollama ile doğrulanmadı**.
+- **Ölçüm (karakter, bulutta):** 24 aracın tanımları 12.805 karakter (ajanın her çağrısına girer); sistem mesajı 609 karakter. Türkçe JSON'da karakter/token oranı bilinmiyor; kaba tahminle araç tanımları tek başına 3.500-4.500 token olabilir (TAHMİN) — 8192'nin yarısına yakın. PC'de `prompt_eval_count` ile ölçülecek (NEXT_ACTIONS #24).
+
+## Durum (2026-12-16 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -128,6 +138,7 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 | `kur.bat`, `baslat.bat`, `scripts/kisayol_olustur.ps1` | Yazıldı | Sadece statik test (ASCII, CRLF, silme komutu yok, goto/call etiketleri tanımlı, atıf yapılan dosyalar var). **Bulutta çalıştırılamadı, Windows PC'de TEST EDİLMEDİ** (winget, `where`, `choice`, `for /f`, PowerShell kısayolu) |
 | Model seçimi (`asistan/model_sec.py`, `scripts/model_sec.py`, `model_sec.bat`) | Yazıldı | pytest 50 test (sahte iyi/kötü/bozuk modeller: tam puan, ceza, yalıtım, rapor, config yedekli güncelleme, komut satırı onay yolları); bulutta sahte Ollama HTTP sunucusuyla uçtan uca (gerçek `OllamaLLM` üzerinden, `<think>` ayıklama, `/api/ps`, `--uygula` → yedek + config değişti). **Gerçek modellerle ve Windows PC'de test edilmedi; süreler ölçülmedi** |
 
-| Uçtan uca senaryolar (`tests/test_senaryolar.py`) | Yazıldı | 7 senaryo testi geçti + 1 bilinen eksik (30 sayfalık PDF, xfail). Sahte modelle; **gerçek modelle test edilmedi** (gerçek model aynı adımları seçmeyebilir) |
+| Uçtan uca senaryolar (`tests/test_senaryolar.py`) | Yazıldı | 8 senaryo testi geçti (30 sayfalık PDF artık `belge_ozetle` ile) + 1 bilinçli xfail (30 sayfayı `dosya_oku` ile okumak adım sınırına takılır). Sahte modelle; **gerçek modelle test edilmedi** (gerçek model aynı adımları seçmeyebilir) |
+| `asistan/araclar/belge.py` (`belge_ozetle`) + `asistan/llm/olcum.py` (model çağrısı ölçümü) | Yazıldı | pytest 18 yeni test (parçalama: içerik kaybı yok, boyut, sayfa aralığı; 30 sayfa PDF'te 30 sayfanın hepsi son özete ulaştı; geveze modelde kademeli birleştirme bitti; odak/uzunluk; devamı; metinsiz PDF; izin dışı dosya modele gitmedi; ajan üzerinden tek adım; `llm` parametresi modele kapalı; Ollama sayaçları httpx.MockTransport ile loglandı, bağlam uyarısı). **Gerçek modelle ve PC'de test edilmedi; özet kalitesi ve süre ölçülmedi** |
 
-Toplam: 530 pytest testi geçiyor + 1 bilinen eksik xfail (23 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+Toplam: 548 pytest testi geçiyor + 1 bilinçli xfail (24 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

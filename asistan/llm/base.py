@@ -20,6 +20,9 @@ class AracCagrisi:
 class LLMYaniti:
     icerik: str = ""
     arac_cagrilari: list[AracCagrisi] = field(default_factory=list)
+    # Ölçüm (Ollama'dan): prompt_eval_count (modele giden gerçek token), eval_count, sure_sn, num_ctx.
+    # Sahte LLM'de boş kalır. Sohbet geçmişine girmez.
+    olcum: dict[str, Any] = field(default_factory=dict)
 
     def mesaj(self) -> dict:
         """Sohbet geçmişine eklenecek assistant mesajı (Ollama biçimi)."""

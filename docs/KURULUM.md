@@ -108,5 +108,6 @@ Beklenen son satır: `BAŞARILI: model aracı doğru çağırdı.` `BAŞARISIZ` 
 - Notların Markdown dökümü: `D:\Asistan\veri\disa_aktarim\`.
 - Arayüze sürüklenen dosyaların kopyaları: `D:\Asistana_Gelenler\` (`config.yaml`'da `yukleme_klasoru`). Yarım kalan yüklemeler: `D:\Asistan\veri\gecici\*.yarim` (elle silinebilir).
 - İşlem geçmişi: `D:\Asistan\logs\islem_gecmisi.jsonl` (kurulumlar da `kurulum:kopyala` olarak yazılır).
+  Her model çağrısı da buraya `"islem": "llm_cagrisi"` satırı olarak yazılır: `prompt_eval_count` modele giden gerçek token sayısıdır. Bir satırda `baglam_uyarisi` görürsen model bağlamı (varsayılan 8192 token) dolmuş demektir; uzun sohbetlerde "Yeni sohbet" aç ya da belgeyi `belge_ozetle` ile özetlet.
 - Üzerine yazılan dosyaların yedekleri: `D:\Asistan\yedekler\` (kurulum güncellemelerinin yedekleri `yedekler\kurulum_<tarih>\`).
 - Python ortamı: `D:\Asistan\.venv\`. Modeller Ollama'nın kendi klasöründe (`%USERPROFILE%\.ollama\models`) durur, `D:\Asistan` altında değil. İsterseniz Ollama'nın `OLLAMA_MODELS` ortam değişkeniyle `D:\` altına taşınabilir (denenmedi).

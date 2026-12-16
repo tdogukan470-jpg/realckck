@@ -223,8 +223,9 @@ def _uzun_pdf(yol: Path, sayfa_sayisi: int) -> Path:
     12,
     pytest.param(30, marks=pytest.mark.xfail(
         strict=True,
-        reason="BİLİNEN EKSİK: ~40.000 karakterlik PDF 4000'lik parçalarla 10 okuma ister; adım sınırı 8 "
-               "ve 8192 token bağlam buna yetmez. Çözüm: parça parça özetleyen belge_ozetle aracı (NEXT_ACTIONS).")),
+        reason="BİLİNEN SINIR (bilerek duruyor): dosya_oku ile 30 sayfa 4000'lik parçalarla ~10 okuma ister; "
+               "adım sınırı 8 ve 8192 token bağlam yetmez. Özet için belge_ozetle kullanılır "
+               "(test_senaryo_uzun_pdf_belge_ozetle ile).")),
 ])
 def test_senaryo_pdf_yukle_ve_ozetle(web, ortam, tmp_path, sayfa_sayisi):
     kaynak = _uzun_pdf(tmp_path / "Rapor 2026 (son).pdf", sayfa_sayisi)
@@ -259,6 +260,33 @@ def test_senaryo_pdf_yukle_ve_ozetle(web, ortam, tmp_path, sayfa_sayisi):
     son = llm.cagrilar[-1]["mesajlar"]
     toplam = sum(len(m.get("content") or "") for m in son)
     print(f"\n[ölçüm] {sayfa_sayisi} sayfa: {len(llm.cagrilar)} model çağrısı, son çağrıda {toplam} karakter mesaj")
+
+
+def test_senaryo_uzun_pdf_belge_ozetle(web, ortam, tmp_path):
+    """30 sayfalık PDF: yükle -> belge_ozetle (tek araç çağrısı) -> cevap. Her sayfa özete ulaşmalı,
+    ajanın bağlamına sadece son özet girmeli."""
+    kaynak = _uzun_pdf(tmp_path / "Rapor 2026 (son).pdf", 30)
+
+    def model(mesajlar, araclar):
+        if araclar is None:  # belge_ozetle'nin iç özet çağrısı: gördüğü işaretleri aktarır
+            isaretler = sorted(set(re.findall(r"ISARET-\d\d", mesajlar[-1]["content"])))
+            return "- " + " ".join(isaretler)
+        sonuc = son_sonuc(mesajlar)
+        return f"Özet ({sonuc['sayfa_sayisi']} sayfa): {sonuc['ozet']}"
+
+    c, llm = web([])
+    with open(kaynak, "rb") as f:
+        yol = c.post("/api/yukle", files={"dosya": (kaynak.name, f, "application/pdf")}).json()["yol"]
+    llm.senaryo = [AracCagrisi("belge_ozetle", {"yol": yol})] + [model] * 40
+    r = c.post("/api/sohbet", json={"mesaj": f"Bu PDF'i özetle: {yol}"}).json()
+    assert r["durum"] == "tamam", r
+    assert set(re.findall(r"ISARET-\d\d", r["cevap"])) == {f"ISARET-{i:02d}" for i in range(1, 31)}
+    kesilme_yok(llm)
+    ajan_cagrilari = [x for x in llm.cagrilar if x["araclar"] is not None]
+    assert len(ajan_cagrilari) == 2  # araç çağrısı + cevap (adım sınırına yaklaşmıyor)
+    toplam = sum(len(m.get("content") or "") for m in ajan_cagrilari[-1]["mesajlar"])
+    print(f"\n[ölçüm] 30 sayfa belge_ozetle: {len(llm.cagrilar)} model çağrısı, "
+          f"ajanın son çağrısında {toplam} karakter mesaj")
 
 
 # ---------------------------------------------------------------- 4) Masaüstünü türe göre düzenle

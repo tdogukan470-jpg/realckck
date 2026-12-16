@@ -31,6 +31,9 @@ class Arac:
     parametreler: dict = field(default_factory=lambda: {"type": "object", "properties": {}})
     # Dosya taşıma gibi değişiklik yapan araçlar True: arayüz ileride onay isteyecek.
     degistirir: bool = False
+    # True ise fonksiyon `llm=` anahtar argümanıyla çağrılır (ajan kendi modelini verir).
+    # Model bu parametreyi göremez/veremez: şemada yoktur, verirse "bilinmeyen parametre" hatası alır.
+    llm_gerekir: bool = False
 
     def ollama_tanimi(self) -> dict:
         return {

@@ -276,7 +276,8 @@ def _xlsx_oku(p: Path, azami_satir: int = 200) -> tuple[str, dict]:
         kitap.close()
 
 
-def dosya_oku(ayarlar: Ayarlar, yol: str, baslangic: int = 0) -> dict:
+def okunacak_dosya(ayarlar: Ayarlar, yol: str) -> Path:
+    """Okuma araçları için ortak denetim: izinli yol, var, klasör değil, boyut sınırı içinde."""
     p = guvenli_yol(yol, ayarlar)
     if not p.exists():
         raise FileNotFoundError(2, "Dosya yok", str(p))
@@ -285,20 +286,30 @@ def dosya_oku(ayarlar: Ayarlar, yol: str, baslangic: int = 0) -> dict:
     boyut = p.stat().st_size
     if boyut > AZAMI_OKUMA_BAYT:
         raise ValueError(f"Dosya çok büyük ({_boyut_metni(boyut)}); en fazla {_boyut_metni(AZAMI_OKUMA_BAYT)} okunur.")
+    return p
+
+
+def metin_cikar(p: Path, gereken: int = AZAMI_METIN) -> tuple[str, dict]:
+    """Dosyanın düz metni + ek bilgi. PDF'te `gereken` karakter okununca durulur
+    (o zaman ek["eksik_sayfa"] True olur); diğer türlerde dosyanın tamamı okunur."""
     uz = p.suffix.lower()
-    ek: dict[str, Any] = {}
     if uz in METIN_UZANTILARI:
-        metin = _metin_dosyasi_oku(p)
-    elif uz == ".pdf":
-        metin, ek = _pdf_oku(p, gereken=max(0, baslangic) + AZAMI_METIN)
-    elif uz == ".docx":
-        metin, ek = _docx_oku(p)
-    elif uz in (".xlsx", ".xlsm"):
-        metin, ek = _xlsx_oku(p)
-    elif uz in (".doc", ".xls"):
+        return _metin_dosyasi_oku(p), {}
+    if uz == ".pdf":
+        return _pdf_oku(p, gereken=gereken)
+    if uz == ".docx":
+        return _docx_oku(p)
+    if uz in (".xlsx", ".xlsm"):
+        return _xlsx_oku(p)
+    if uz in (".doc", ".xls"):
         raise ValueError(f"Eski {uz} biçimi okunamıyor; dosyayı Word/Excel'de açıp {uz}x olarak kaydet.")
-    else:
-        raise ValueError(f"Bu tür okunamıyor: {uz or '(uzantısız)'}. Okunabilenler: {', '.join(sorted(OKUNABILIR))}")
+    raise ValueError(f"Bu tür okunamıyor: {uz or '(uzantısız)'}. Okunabilenler: {', '.join(sorted(OKUNABILIR))}")
+
+
+def dosya_oku(ayarlar: Ayarlar, yol: str, baslangic: int = 0) -> dict:
+    p = okunacak_dosya(ayarlar, yol)
+    uz = p.suffix.lower()
+    metin, ek = metin_cikar(p, gereken=max(0, baslangic) + AZAMI_METIN)
     baslangic = max(0, baslangic)
     parca = metin[baslangic : baslangic + AZAMI_METIN]
     eksik_sayfa = ek.pop("eksik_sayfa", False)

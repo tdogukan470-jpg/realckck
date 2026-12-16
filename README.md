@@ -10,7 +10,7 @@ Beyin: **Ollama** üzerinden yerel bir dil modeli (RTX 4050 6 GB + 24 GB RAM →
 - **Word (.docx):** okuma, özet çıkarma, yeni belge yazma (dilekçe, rapor, tutanak).
 - **Excel (.xlsx):** okuma, tablo analizi, formüllü tablo oluşturma.
 - **Hesap:** kesin sonuç için hesaplar Python'da yapılır, model tahmin etmez: ifade hesabı (kesirli tam aritmetik), birim çevirme (dönüm, m², litre, kg, °C...), alan/hacim, yüzde/KDV, tarih farkı. Koordinat dönüşümü henüz yok.
-- **PDF / metin özeti**, "ne demek istediğimi anladın mı" tarzı serbest konuşma.
+- **PDF / metin özeti:** uzun belge parça parça özetlenir (`belge_ozetle`; gerçek modelle henüz denenmedi), "ne demek istediğimi anladın mı" tarzı serbest konuşma.
 - Arayüz: tarayıcıda açılan yerel sohbet sayfası (`http://127.0.0.1:8765`), Türkçe; dosyalara dokunan her işlem için Onayla/Reddet kutusu, dosya sürükle-bırak. Başlatma: masaüstündeki Asistan kısayolu (`baslat.bat`).
 
 ## Dürüst sınır

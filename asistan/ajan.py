@@ -25,12 +25,14 @@ from .config import Ayarlar
 from .guvenlik import IzinHatasi
 from .islem_log import islem_kaydet
 from .llm.base import LLM, AracCagrisi, LLMYaniti
+from .llm.olcum import olculu_cagir
 
 VARSAYILAN_SISTEM = (
     "Sen Doğukan'ın kişisel asistanısın. Her zaman Türkçe, kısa ve net cevap ver.\n"
     "Kurallar:\n"
     "- Dosya, klasör, not, Word, Excel veya hesap gerektiren işlerde TAHMİN ETME, uygun aracı çağır.\n"
     "- Hesapları asla kafadan yapma; hesap aracını kullan.\n"
+    "- Bir belgeyi özetlemen istenirse belge_ozetle aracını kullan (dosya_oku uzun belgede yetmez).\n"
     "- Dosya yolları tam yol olmalı (örnek: D:\\Belgeler\\rapor.docx).\n"
     "- Dosya silemezsin. Silinmesi istenen dosyalar _silinecek klasörüne taşınır.\n"
     "- Bir araç hata verirse hatayı oku, düzelterek tekrar dene ya da kullanıcıya açıkla.\n"
@@ -256,7 +258,10 @@ class Ajan:
                     f"Böyle bir araç yok: '{cagri.ad}'. Mevcut araçlar: {', '.join(self.kayit.adlar())}"
                 )
             temiz = arac.dogrula(cagri.argumanlar)
-            satir.sonuc = arac.fonksiyon(self.ayarlar, **temiz)
+            if arac.llm_gerekir:  # örn. belge_ozetle: modeli kendi içinde ayrı, kısa çağrılarla kullanır
+                satir.sonuc = arac.fonksiyon(self.ayarlar, llm=self.llm, **temiz)
+            else:
+                satir.sonuc = arac.fonksiyon(self.ayarlar, **temiz)
             satir.basarili = True
         except ArgumanHatasi as e:
             satir.hata = f"Hatalı araç çağrısı: {e}"
@@ -325,7 +330,7 @@ class Ajan:
                 return sonuc
         while d.adim < self.max_adim:
             d.adim += 1
-            yanit = self.llm.sohbet(d.mesajlar, araclar)
+            yanit = olculu_cagir(self.llm, self.ayarlar, d.mesajlar, araclar, "ajan")
             cagrilar = yanit.arac_cagrilari or icerikten_arac_cagrilari(yanit.icerik, self.kayit)
             if not cagrilar:
                 cevap = yanit.icerik.strip() or "(Model boş yanıt verdi.)"
@@ -344,7 +349,7 @@ class Ajan:
                 "content": "Adım sınırına ulaşıldı. Araç çağırmadan, şu ana kadar yaptıklarını ve sonucu kısaca özetle.",
             }
         )
-        yanit = self.llm.sohbet(d.mesajlar, None)
+        yanit = olculu_cagir(self.llm, self.ayarlar, d.mesajlar, None, "ajan_adim_siniri")
         cevap = yanit.icerik.strip() or "Adım sınırına ulaşıldı, iş tamamlanamadı."
         d.mesajlar.append({"role": "assistant", "content": cevap})
         return AjanSonucu(cevap, d.mesajlar, d.kayitlar, self.max_adim, "adim_siniri")

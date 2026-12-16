@@ -55,7 +55,21 @@ def yaniti_coz(veri: dict) -> LLMYaniti:
         if not ad:
             continue
         cagrilar.append(AracCagrisi(ad=str(ad), argumanlar=_argumanlari_coz(fn.get("arguments"))))
-    return LLMYaniti(icerik=dusunceyi_ayikla(mesaj.get("content") or ""), arac_cagrilari=cagrilar)
+    return LLMYaniti(icerik=dusunceyi_ayikla(mesaj.get("content") or ""), arac_cagrilari=cagrilar,
+                     olcum=olcumu_coz(veri))
+
+
+def olcumu_coz(veri: dict) -> dict:
+    """Ollama yanıtındaki sayaçlar (belgelenmiş alanlar; gerçek Ollama ile PC'de doğrulanmadı).
+    prompt_eval_count: modele giden istemin GERÇEK token sayısı (bağlam doluluğu için asıl ölçü).
+    Not: Ollama istem önbellekten geldiğinde bu alanı göndermeyebilir."""
+    olcum: dict[str, Any] = {}
+    for alan in ("prompt_eval_count", "eval_count"):
+        if isinstance(veri.get(alan), int):
+            olcum[alan] = veri[alan]
+    if isinstance(veri.get("total_duration"), (int, float)):
+        olcum["sure_sn"] = round(veri["total_duration"] / 1e9, 2)
+    return olcum
 
 
 _DUSUNCE = re.compile(r"^\s*<think>.*?</think>\s*", re.DOTALL)
@@ -120,7 +134,9 @@ class OllamaLLM:
             veri = r.json()
         except ValueError as e:
             raise OllamaHatasi("Ollama'dan JSON olmayan yanıt geldi.") from e
-        return yaniti_coz(veri)
+        yanit = yaniti_coz(veri)
+        yanit.olcum["num_ctx"] = self.secenekler.get("num_ctx")
+        return yanit
 
     def modeller(self) -> list[str]:
         """Yüklü modellerin adları (/api/tags)."""
