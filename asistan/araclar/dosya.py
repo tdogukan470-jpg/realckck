@@ -543,39 +543,38 @@ def _sema(ozellikler: dict, zorunlu: list[str]) -> dict:
     return {"type": "object", "properties": ozellikler, "required": zorunlu}
 
 
-_YOL = {"type": "string", "description": "Tam yol, örn. D:\\Belgeler"}
+_YOL = {"type": "string"}  # "tam yol" kuralı ve örneği sistem mesajında (bağlam tasarrufu)
 
 
 def dosya_araclari() -> list[Arac]:
     return [
-        Arac("dosya_listele", "Bir klasörün içindekileri (dosya ve klasörler) listeler.", dosya_listele,
-             _sema({"yol": _YOL, "gizli_dahil": {"type": "boolean"}, "azami": {"type": "integer"}}, ["yol"])),
+        Arac("dosya_listele", "Klasörün içindekileri listeler.", dosya_listele,
+             _sema({"yol": _YOL}, ["yol"])),
         Arac("dosya_ara",
-             "Klasörde ve alt klasörlerinde dosya arar: ada göre (parça ya da *.pdf gibi desen), uzantıya göre "
-             "(örn. 'pdf,docx') ya da metin dosyalarının içeriğine göre. Büyük/küçük harf ve Türkçe karakter farkı önemsizdir.",
+             "Dosya arar (alt klasörler dahil): ad (parça ya da *.pdf), uzanti ('pdf,docx') ya da icerik (metin içinde).",
              dosya_ara,
              _sema({"klasor": _YOL, "ad": {"type": "string"}, "uzanti": {"type": "string"},
-                    "icerik": {"type": "string"}, "derinlik": {"type": "integer"}, "azami": {"type": "integer"}},
+                    "icerik": {"type": "string"}},
                    ["klasor"])),
-        Arac("dosya_oku", "Dosyanın metnini okur: txt, md, csv, pdf, docx, xlsx. Uzun dosyada devamı için baslangic ver.",
+        Arac("dosya_oku", "Dosya metnini okur (txt, md, csv, pdf, docx, xlsx). Devamı için baslangic.",
              dosya_oku,
-             _sema({"yol": {"type": "string", "description": "Tam dosya yolu"}, "baslangic": {"type": "integer"}}, ["yol"])),
+             _sema({"yol": _YOL, "baslangic": {"type": "integer"}}, ["yol"])),
         Arac("dosya_tasi",
-             "Dosya/klasör taşır veya yeniden adlandırır. Hedef var olan klasörse içine taşır. Hedefte aynı ad varsa ezmez, _1 ekler.",
+             "Taşır ya da yeniden adlandırır. Hedef klasörse içine taşır. Ezmez (_1 ekler).",
              dosya_tasi,
              _sema({"kaynak": {"type": "string"}, "hedef": {"type": "string"}}, ["kaynak", "hedef"]),
              degistirir=True),
         Arac("dosya_sil_istegi",
-             "Kullanıcı silmek isterse bunu kullan. Dosya SİLİNMEZ, _silinecek klasörüne taşınır.",
+             "Silme isteği: dosya SİLİNMEZ, _silinecek klasörüne taşınır.",
              dosya_sil_istegi,
              _sema({"yol": {"type": "string"}, "neden": {"type": "string"}}, ["yol"]),
              degistirir=True),
         Arac("klasor_duzen_onerisi",
-             "Klasördeki dosyaları türe (tur) ya da aya (tarih) göre alt klasörlere ayırma ÖNERİSİ hazırlar. Hiçbir şey taşımaz.",
+             "Klasörü türe ya da aya göre düzenleme ÖNERİSİ. Hiçbir şey taşımaz.",
              klasor_duzen_onerisi,
              _sema({"yol": _YOL, "yontem": {"type": "string", "enum": ["tur", "tarih"]}}, ["yol"])),
         Arac("klasor_duzenle_uygula",
-             "klasor_duzen_onerisi'ndeki planı uygular. SADECE kullanıcı öneriyi gördükten ve onayladıktan sonra çağır.",
+             "Öneriyi uygular. SADECE kullanıcı öneriyi görüp onaylayınca.",
              klasor_duzenle_uygula,
              _sema({"yol": _YOL, "yontem": {"type": "string", "enum": ["tur", "tarih"]}}, ["yol"]),
              degistirir=True),

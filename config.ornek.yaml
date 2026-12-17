@@ -13,6 +13,10 @@ izinli_klasorler:
 model: 'qwen2.5:7b-instruct'
 ollama_url: 'http://127.0.0.1:11434'
 
+# Modelin bağlam penceresi (token). 8192 varsayılan. Logda "baglam_uyarisi" görürseniz ve ekran kartı
+# belleği yetiyorsa 12288 deneyin (bkz. docs/KURULUM.md, "Bağlam boyutu"). Sohbet geçmişi buna göre kırpılır.
+baglam_token: 8192
+
 # Web arayüzü. Sunucu SADECE 127.0.0.1'e bağlanır; başka değer kabul edilmez.
 sunucu_host: '127.0.0.1'
 sunucu_port: 8765

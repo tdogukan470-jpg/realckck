@@ -66,6 +66,20 @@ kur.bat C:\Asistan
 - `sunucu_host` 127.0.0.1 dışında bir değer olursa asistan açılmaz (güvenlik kuralı). Asistan ağdaki başka cihazlardan açılamaz; bu bilerek böyle.
 - `model` değiştirirseniz yeni modeli indirmek için `kur.bat`'i tekrar çalıştırın (ya da `ollama pull <model adı>`).
 - Not ekleme/güncelleme/arşivleme onay sormaz. Bunların da sormasını isterseniz: `onaysiz_araclar: []`.
+- `baglam_token` (varsayılan 8192): modelin bir seferde görebildiği metin miktarı. Aşağıdaki "Bağlam boyutu" bölümüne göre ayarlayın.
+
+## Bağlam boyutu (ilk hafta, bir kez)
+Model her soruda talimatları, araç listesini ve sohbet geçmişini birlikte görür. Bunlar `baglam_token`'ı aşarsa Ollama baştaki talimatları **sessizce** atar ve asistan tuhaflaşır (Türkçe yerine İngilizce, kurallara uymama). Asistan geçmişi buna göre kendisi kırpar, ama doğru değeri ancak sizin bilgisayarınızda ölçebiliriz:
+1. Asistanı birkaç gün normal kullanın (uzun bir PDF özetletin, birkaç dosya okutun, uzun bir sohbet yapın).
+2. `D:\Asistan` içinde cmd açıp:
+   ```
+   .venv\Scripts\python.exe scripts\baglam_raporu.py config.yaml
+   ```
+   Bu sadece logu okur, hiçbir şeyi değiştirmez. "En büyük istem (token)" ve bir **Öneri** satırı yazar.
+3. Öneri "Bağlam doluyor" derse `config.yaml`'da `baglam_token: 12288` yapın, asistanı kapatıp açın ve bir soru sorduktan sonra cmd'de `ollama ps` yazın: `PROCESSOR` sütunu `100% GPU` olmalı. `CPU` görünürse model ekran kartına sığmıyor demektir (yavaşlar); `8192`'ye geri dönün.
+4. Raporu bana (geliştiriciye) iletirseniz "Karakter / token" değeriyle geçmiş bütçesini ölçüme göre ayarlarım (şimdilik tahmin).
+
+> Bağlam ölçümü ve `baglam_raporu.py` gerçek Ollama ile **PC'de TEST EDİLMEDİ**; bulutta sahte log kayıtlarıyla test edildi.
 
 ## Kurulum kontrolü (elle)
 `D:\Asistan` içinde cmd açıp:

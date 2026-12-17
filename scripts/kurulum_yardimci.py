@@ -274,7 +274,7 @@ def kontrol_et(config_yolu: Path, llm=None) -> list[tuple[str, str, str]]:
     if llm is None:
         from asistan.llm import OllamaLLM
 
-        llm = OllamaLLM(ayarlar.model, ayarlar.ollama_url)
+        llm = OllamaLLM(ayarlar.model, ayarlar.ollama_url, secenekler={"num_ctx": ayarlar.baglam_token})
     try:
         yuklu = llm.modeller()
     except Exception as e:  # noqa: BLE001

@@ -36,7 +36,7 @@ from asistan.model_sec import (  # noqa: E402
 def _ollama_fabrikasi(ayarlar):
     from asistan.llm import OllamaLLM
 
-    return lambda model: OllamaLLM(model, ayarlar.ollama_url)
+    return lambda model: OllamaLLM(model, ayarlar.ollama_url, secenekler={"num_ctx": ayarlar.baglam_token})
 
 
 def main(argv: list[str] | None = None, llm_fabrikasi: Callable | None = None,

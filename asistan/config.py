@@ -38,6 +38,9 @@ class Ayarlar:
     onaysiz_araclar: tuple[str, ...] = VARSAYILAN_ONAYSIZ
     # Arayüze sürüklenen dosyalar buraya kopyalanır. None: ilk izinli klasör + "Asistana_Gelenler".
     yukleme_klasoru_ayari: Path | None = None
+    # Ollama num_ctx (modelin bağlam penceresi, token). 8192: 6 GB VRAM'de 7-8B model için makul (TAHMİN,
+    # PC'de ölçülecek). Büyütmek VRAM kullanımını artırır; GPU'ya sığmazsa model yavaşlar.
+    baglam_token: int = 8192
 
     @property
     def log_dizini(self) -> Path:
@@ -119,6 +122,10 @@ def ayarlari_dogrula(ham: dict) -> Ayarlar:
     if yukleme is not None and (not isinstance(yukleme, str) or not yukleme.strip()):
         raise AyarHatasi("'yukleme_klasoru' bir klasör yolu olmalı.")
 
+    baglam = ham.get("baglam_token", 8192)
+    if not isinstance(baglam, int) or isinstance(baglam, bool) or not (2048 <= baglam <= 32768):
+        raise AyarHatasi("'baglam_token' 2048-32768 arası bir tam sayı olmalı (örn. 8192 ya da 12288).")
+
     return Ayarlar(
         kok_dizin=kok_dizin,
         izinli_klasorler=izinli,
@@ -129,6 +136,7 @@ def ayarlari_dogrula(ham: dict) -> Ayarlar:
         yasakli_klasorler=yasakli,
         onaysiz_araclar=tuple(onaysiz),
         yukleme_klasoru_ayari=Path(yukleme) if yukleme else None,
+        baglam_token=baglam,
     )
 
 

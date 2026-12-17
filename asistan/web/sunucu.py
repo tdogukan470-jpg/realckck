@@ -40,6 +40,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from ..ajan import Ajan, AjanSonucu, BekleyenOnay
+from ..baglam import AZAMI_GECMIS_MESAJ, gecmisi_sigdir
 from ..araclar import AracKaydi, tum_araclar
 from ..config import Ayarlar
 from ..guvenlik import IzinHatasi, guvenli_yol
@@ -48,7 +49,6 @@ from ..islem_log import islem_kaydet
 STATIK = Path(__file__).parent / "static"
 AZAMI_YUKLEME = 50 * 1024 * 1024
 AZAMI_MESAJ = 20_000
-AZAMI_GECMIS_MESAJ = 40  # modele giden geçmiş (bağlam taşmasın); kullanıcı mesajı sınırından kesilir
 AZAMI_SOHBET = 50  # bellekte tutulan sohbet sayısı
 OZET_KARAKTER = 300
 
@@ -104,16 +104,14 @@ def _bos_ad(hedef: Path) -> Path:
     raise FileExistsError(f"Boş ad bulunamadı: {hedef}")
 
 
+# Bellekte saklanan geçmiş için üst sınır (karakter). Modele giden kısım Ajan.calistir'da ayrıca
+# baglam_token'a göre (daha sıkı) kırpılır; burada sadece bellek şişmesin diye kaba bir sınır var.
+SAKLANAN_GECMIS_KARAKTER = 60_000
+
+
 def gecmisi_kirp(mesajlar: list[dict], azami: int = AZAMI_GECMIS_MESAJ) -> list[dict]:
-    """Son `azami` mesajı tut; kesim bir kullanıcı mesajından başlasın (yarım araç sonucu kalmasın)."""
-    mesajlar = [m for m in mesajlar if m.get("role") != "system"]
-    if len(mesajlar) <= azami:
-        return mesajlar
-    kirpik = mesajlar[-azami:]
-    for i, m in enumerate(kirpik):
-        if m.get("role") == "user":
-            return kirpik[i:]
-    return []
+    """Saklanacak geçmiş: en fazla `azami` mesaj, kesim tur (kullanıcı mesajı) sınırında."""
+    return gecmisi_sigdir(mesajlar, SAKLANAN_GECMIS_KARAKTER, azami)
 
 
 def _ozet(deger: Any) -> str:
@@ -363,7 +361,7 @@ def calistir(ayar_yolu: str | Path = "config.yaml", tarayici_ac: bool = True) ->
     ayarlar = ayarlari_yukle(ayar_yolu)
     if ayarlar.sunucu_host not in IZINLI_HOSTLAR:  # config zaten zorlar; ikinci kilit
         raise SystemExit("Sunucu sadece 127.0.0.1'e bağlanabilir.")
-    llm = OllamaLLM(ayarlar.model, ayarlar.ollama_url)
+    llm = OllamaLLM(ayarlar.model, ayarlar.ollama_url, secenekler={"num_ctx": ayarlar.baglam_token})
     app = uygulama_olustur(ayarlar, llm)
     adres = f"http://127.0.0.1:{ayarlar.sunucu_port}/"
     print(f"Asistan açılıyor: {adres}  (kapatmak için bu pencerede Ctrl+C)")

@@ -630,39 +630,38 @@ def _sema(ozellikler: dict, zorunlu: list[str]) -> dict:
     return {"type": "object", "properties": ozellikler, "required": zorunlu}
 
 
-_UZERINE = {"type": "boolean", "description": "true: var olan dosya yedeklenip üzerine yazılır. "
-                                              "Varsayılan false: yeni ad verilir. Sadece kullanıcı açıkça isterse true."}
+# false (varsayılan): var olan dosya ezilmez, yeni ad verilir. true: eskisi yedeklenip üzerine yazılır.
+_UZERINE = {"type": "boolean", "description": "sadece kullanıcı isterse true"}
 
 
 def ofis_araclari() -> list[Arac]:
     return [
         Arac("docx_olustur",
-             "Word (.docx) belgesi oluşturur. icerik basit biçimde yazılır: '# Başlık', '## Alt başlık', "
-             "'- madde', '1. madde', boş satır yeni paragraf, **kalın**. İsteğe bağlı tablo: satır listeleri, ilk satır başlık.",
+             "Word belgesi oluşturur. icerik: '# Başlık', '## Alt', '- madde', '1. madde', **kalın**. "
+             "tablo: satır listeleri, ilk satır başlık.",
              docx_olustur,
-             _sema({"yol": {"type": "string", "description": "Tam yol, örn. D:\\Belgeler\\dilekce.docx"},
+             _sema({"yol": {"type": "string"},
                     "icerik": {"type": "string"}, "baslik": {"type": "string"},
                     "tablo": {"type": "array", "items": {"type": "array"}}, "uzerine_yaz": _UZERINE},
                    ["yol", "icerik"]),
              degistirir=True),
         Arac("docx_ozetle",
-             "Word belgesinin başlıklarını, kelime/tablo sayısını ve metnini verir; sen bunlarla özet yazarsın.",
+             "Word belgesinin başlıkları ve metni; özeti sen yaz.",
              docx_ozetle,
              _sema({"yol": {"type": "string"}}, ["yol"])),
         Arac("xlsx_analiz",
-             "Excel sayfasındaki sütunların KESİN istatistiğini hesaplar (toplam, ortalama, en küçük/büyük, boş, "
-             "sık değerler). grup_sutun + deger_sutun ile gruba göre toplam (örn. kategoriye göre harcama). "
-             "Excel sayılarını kafadan toplama, bunu kullan.",
+             "Excel sütunlarının KESİN istatistiği (toplam, ortalama...); grup_sutun+deger_sutun: gruba göre toplam. "
+             "Excel sayılarını kafadan toplama.",
              xlsx_analiz,
              _sema({"yol": {"type": "string"}, "sayfa": {"type": "string"},
-                    "baslik_satiri": {"type": "integer", "description": "Başlıkların olduğu satır (0 = başlık yok)"},
+                    "baslik_satiri": {"type": "integer", "description": "0=başlık yok"},
                     "grup_sutun": {"type": "string"}, "deger_sutun": {"type": "string"}}, ["yol"])),
         Arac("xlsx_olustur",
-             "Excel (.xlsx) dosyası oluşturur. sayfalar: [{\"ad\":\"Giderler\",\"basliklar\":[\"Kalem\",\"Tutar\"],"
-             "\"satirlar\":[[\"Kira\",5000],[\"Market\",1250.5]],\"toplam_satiri\":true}]. '=' ile başlayan hücre "
-             "formüldür (SUM, AVERAGE, IF, ROUND, SUMIF...). Sayıları sayı olarak ver.",
+             "Excel oluşturur. sayfalar: [{\"ad\":\"Giderler\",\"basliklar\":[\"Kalem\",\"Tutar\"],"
+             "\"satirlar\":[[\"Kira\",5000]],\"toplam_satiri\":true}]. '=' ile başlayan hücre formül (SUM...). "
+             "Sayılar sayı olsun.",
              xlsx_olustur,
-             _sema({"yol": {"type": "string", "description": "Tam yol, örn. D:\\Belgeler\\giderler.xlsx"},
+             _sema({"yol": {"type": "string"},
                     "sayfalar": {"type": "array", "items": {"type": "object"}}, "uzerine_yaz": _UZERINE},
                    ["yol", "sayfalar"]),
              degistirir=True),

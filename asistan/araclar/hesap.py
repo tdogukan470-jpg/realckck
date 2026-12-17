@@ -634,7 +634,8 @@ def _olcu(olculer: dict, *adlar: str, zorunlu: bool = True) -> Fraction | None:
                 raise HesapHatasi(f"'{ad}' pozitif olmalı.")
             return x
     if zorunlu:
-        raise HesapHatasi(f"Eksik ölçü: '{adlar[0]}'.")
+        # Araç açıklaması kısa (bağlam tasarrufu); hangi ölçünün gerektiğini hata söyler.
+        raise HesapHatasi("Eksik ölçü: " + " ya da ".join(f"'{a}'" for a in adlar) + ".")
     return None
 
 
@@ -821,53 +822,41 @@ def _sema(ozellikler: dict, zorunlu: list[str]) -> dict:
     return {"type": "object", "properties": ozellikler, "required": zorunlu}
 
 
-_BASAMAK = {"type": "integer", "description": "Ondalık basamak (varsayılan 10)."}
+# Ondalık basamak (varsayılan 10). Bağlam tasarrufu için sadece hesapla'da modele açık; birim/geometri/yüzde
+# fonksiyonları basamak'ı hâlâ kabul eder (Python'dan çağrılınca), model sonucu cevapta yuvarlar.
+_BASAMAK = {"type": "integer"}
 
 
 def hesap_araclari() -> list[Arac]:
     sayi = {"type": "number"}
     return [
         Arac("hesapla",
-             "Matematik ifadesini KESİN hesaplar. Kafadan hesap yapma, her hesap için bunu kullan. "
-             "Yazım: + - * / ** ( ), ondalık için nokta (1250.5). Fonksiyonlar: kok, kupkok, mutlak, yuvarla(x,n), "
-             "taban, tavan, min, max, toplam, ortalama, sin/cos/tan (DERECE), asin/acos/atan, log (10 tabanlı), "
-             "log(x,taban), ln, exp, faktoriyel, kombinasyon(n,r), permutasyon(n,r), mod(a,b), ebob, ekok. "
-             "Sabitler: pi, e. '%18' önek olarak yüzde demektir: 1500*%18.",
+             "İfadeyi KESİN hesaplar; her hesapta kullan. Ondalık nokta. Türkçe fonksiyonlar: kok, yuvarla(x,n), "
+             "log, ln, faktoriyel, sin (derece)... pi, e. Yüzde: 1500*%18.",
              hesapla,
-             _sema({"ifade": {"type": "string", "description": "Örn. (1250+3400)*1.2 ya da kok(2)*10"},
+             _sema({"ifade": {"type": "string", "description": "örn. (1250+3400)*1.2"},
                     "basamak": _BASAMAK}, ["ifade"])),
         Arac("birim_cevir",
-             "Birim çevirir (kesin çarpanlarla): uzunluk (mm, cm, m, km, inç, ft, mil), alan (m2, dönüm, hektar, "
-             "km2, akre), hacim (ml, litre, m3, galon), kütle (g, kg, ton, libre, ons), zaman (sn, dk, saat, gün, "
-             "hafta), hız (km/sa, m/s, mph, knot), veri (bayt, KB, MB, GB, TB; 1024'lük), enerji (J, kJ, kcal, kWh), "
-             "sıcaklık (C, F, K).",
+             "Birim çevirir (kesin): uzunluk, alan (m2, dönüm, hektar), hacim, kütle, zaman, hız, veri, enerji, sıcaklık.",
              birim_cevir,
-             _sema({"deger": sayi, "kaynak": {"type": "string", "description": "Örn. dönüm"},
-                    "hedef": {"type": "string", "description": "Örn. m2"}, "basamak": _BASAMAK},
+             _sema({"deger": sayi, "kaynak": {"type": "string"}, "hedef": {"type": "string"}},
                    ["deger", "kaynak", "hedef"])),
         Arac("geometri",
-             "Alan, çevre, hacim, yüzey alanı hesaplar. Şekiller: kare(kenar), dikdortgen(en, boy), "
-             "ucgen(kenar=taban + yukseklik ya da a,b,c kenarları), daire(yaricap ya da cap), yamuk(a, b, yukseklik), "
-             "paralelkenar(kenar, yukseklik), kup(kenar), dikdortgen_prizma(en, boy, yukseklik), "
-             "silindir(yaricap, yukseklik), kure(yaricap), koni(yaricap, yukseklik), piramit(en, boy, yukseklik).",
+             "Alan, çevre, hacim hesaplar. ucgen: kenar+yukseklik ya da a,b,c; yamuk: a,b,yukseklik; daire: yaricap/cap.",
              geometri,
              _sema({"sekil": {"type": "string", "enum": list(SEKILLER)},
                     "kenar": sayi, "en": sayi, "boy": sayi, "yukseklik": sayi, "yaricap": sayi, "cap": sayi,
                     "a": sayi, "b": sayi, "c": sayi,
-                    "birim": {"type": "string", "description": "Ölçü birimi, örn. m (sonuçta m², m³ yazılır)"},
-                    "basamak": _BASAMAK}, ["sekil"])),
+                    "birim": {"type": "string", "description": "örn. m"}}, ["sekil"])),
         Arac("yuzde_hesapla",
-             "Yüzde hesapları (kesin). islem: 'yuzdesi' (a'nın %b'si), 'oran' (a, b'nin yüzde kaçı), "
-             "'degisim' (a'dan b'ye yüzde değişim), 'ekle' (a'ya %b zam/KDV ekle), 'indir' (a'dan %b indirim), "
-             "'dahilden_haric' (KDV %b dahil a tutarının KDV'siz hâli ve KDV tutarı).",
+             "Yüzde (kesin). yuzdesi: a'nın %b'si; oran: a, b'nin %kaçı; degisim: a'dan b'ye %; ekle: a'ya %b zam/KDV; "
+             "indir: a'dan %b indirim; dahilden_haric: KDV %b dahil a'yı ayır.",
              yuzde_hesapla,
-             _sema({"islem": {"type": "string", "enum": list(YUZDE_ISLEMLERI)}, "a": sayi, "b": sayi,
-                    "basamak": _BASAMAK}, ["islem", "a", "b"])),
+             _sema({"islem": {"type": "string", "enum": list(YUZDE_ISLEMLERI)}, "a": sayi, "b": sayi}, ["islem", "a", "b"])),
         Arac("tarih_hesapla",
-             "Tarih hesabı. islem 'fark': iki tarih arası gün, hafta ve iş günü sayısı. islem 'ekle': tarihe gün "
-             "ekler/çıkarır, sonucun gün adını verir. Tarih: 'bugün', 'yarın', '2026-12-31' ya da '31.12.2026'.",
+             "fark: iki tarih arası gün ve iş günü; ekle: baslangic'a gun ekler (eksi: geri).",
              tarih_hesapla,
              _sema({"islem": {"type": "string", "enum": ["fark", "ekle"]},
                     "baslangic": {"type": "string"}, "bitis": {"type": "string"},
-                    "gun": {"type": "integer", "description": "Eklenecek gün (negatif = geri)"}}, ["islem"])),
+                    "gun": {"type": "integer"}}, ["islem"])),
     ]

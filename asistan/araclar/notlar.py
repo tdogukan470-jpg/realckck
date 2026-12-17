@@ -424,45 +424,45 @@ def _sema(ozellikler: dict, zorunlu: list[str]) -> dict:
     return {"type": "object", "properties": ozellikler, "required": zorunlu}
 
 
-_TARIH = {"type": "string", "description": "'bugün', 'dün' ya da 2026-12-09 / 09.12.2026"}
-_ETIKETLER = {"type": "string", "description": "Virgülle ayrılmış etiketler, örn. 'iş, proje'"}
+# Tarih yazımı ('bugün', 'dün', 2026-12-09, 09.12.2026) sistem mesajında bir kez anlatılır (bağlam tasarrufu).
+_TARIH = {"type": "string"}
+_ETIKETLER = {"type": "string", "description": "virgülle"}
 
 
 def not_araclari() -> list[Arac]:
     return [
         Arac("not_ekle",
-             "Yeni not ya da günlük kaydı ekler. Kullanıcı 'not al', 'kaydet', 'günlüğüme yaz' derse kullan. "
-             "Metindeki #etiketler otomatik etiket olur.",
+             "Not ya da günlük kaydı ekler ('not al', 'günlüğüme yaz'). #etiket otomatik etiket olur.",
              not_ekle,
              _sema({"metin": {"type": "string"}, "baslik": {"type": "string"}, "etiketler": _ETIKETLER,
                     "tur": {"type": "string", "enum": list(TURLER)}, "tarih": _TARIH}, ["metin"]),
              degistirir=True),
         Arac("notlari_ara",
-             "Notlarda arar: kelimeye (hepsi geçmeli), etikete, türe, tarih aralığına göre. Boş sorgu son notları verir.",
+             "Notlarda arar (kelime, etiket, tür, tarih aralığı). Boş sorgu: son notlar.",
              notlari_ara,
              _sema({"sorgu": {"type": "string"}, "etiket": {"type": "string"},
                     "tur": {"type": "string", "enum": list(TURLER)},
-                    "baslangic": _TARIH, "bitis": _TARIH, "azami": {"type": "integer"},
+                    "baslangic": _TARIH, "bitis": _TARIH,
                     "arsiv_dahil": {"type": "boolean"}}, [])),
         Arac("not_guncelle",
-             "Var olan notu değiştirir (id ile). ekle=true ise metin sona eklenir. Eski hâli yedeklenir.",
+             "Notu id ile değiştirir; ekle=true metni sona ekler. Eskisi yedeklenir.",
              not_guncelle,
              _sema({"id": {"type": "integer"}, "metin": {"type": "string"}, "baslik": {"type": "string"},
                     "etiketler": _ETIKETLER, "ekle": {"type": "boolean"}}, ["id"]),
              degistirir=True),
         Arac("not_arsivle",
-             "Kullanıcı bir notu silmek isterse bunu kullan: not SİLİNMEZ, arşive alınır. geri_al=true geri getirir.",
+             "Not silme isteği: SİLİNMEZ, arşivlenir. geri_al=true geri getirir.",
              not_arsivle,
              _sema({"id": {"type": "integer"}, "geri_al": {"type": "boolean"}}, ["id"]),
              degistirir=True),
-        Arac("gunluk_ozet", "Bir günün notlarını ve asistan işlemlerini getirir; sonra kullanıcıya özetle.",
+        Arac("gunluk_ozet", "Bir günün notları ve işlemleri; sonra özetle.",
              gunluk_ozet, _sema({"tarih": _TARIH}, [])),
-        Arac("haftalik_ozet", "Verilen tarihi içeren haftanın (Pazartesi-Pazar) notlarını güne göre getirir; sonra özetle.",
+        Arac("haftalik_ozet", "Tarihi içeren haftanın (Pzt-Paz) notları; sonra özetle.",
              haftalik_ozet, _sema({"tarih": _TARIH}, [])),
         Arac("notlari_disa_aktar",
-             "Notları tarih aralığına göre Markdown (.md) dosyasına yazar. Varsayılan: bu ayın notları, D:\\Asistan\\veri\\disa_aktarim.",
+             "Notları .md dosyasına yazar (varsayılan: bu ay).",
              notlari_disa_aktar,
              _sema({"baslangic": _TARIH, "bitis": _TARIH,
-                    "hedef_klasor": {"type": "string", "description": "İsteğe bağlı, izinli bir klasör"}}, []),
+                    "hedef_klasor": {"type": "string"}}, []),
              degistirir=True),
     ]

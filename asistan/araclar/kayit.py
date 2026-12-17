@@ -36,12 +36,17 @@ class Arac:
     llm_gerekir: bool = False
 
     def ollama_tanimi(self) -> dict:
+        """Modele giden tanım. Bu metin HER ajan çağrısında bağlama girer (24 araçta ~7.000 karakter):
+        açıklamalar kısa tutulur, ayrıntı (izinli fonksiyonlar, birimler, eksik ölçü) hata mesajında verilir."""
+        parametreler = self.parametreler
+        if "required" in parametreler and not parametreler["required"]:
+            parametreler = {k: v for k, v in parametreler.items() if k != "required"}
         return {
             "type": "function",
             "function": {
                 "name": self.ad,
                 "description": self.aciklama,
-                "parameters": self.parametreler,
+                "parameters": parametreler,
             },
         }
 

@@ -34,6 +34,7 @@ VARSAYILAN_SISTEM = (
     "- Hesapları asla kafadan yapma; hesap aracını kullan.\n"
     "- Bir belgeyi özetlemen istenirse belge_ozetle aracını kullan (dosya_oku uzun belgede yetmez).\n"
     "- Dosya yolları tam yol olmalı (örnek: D:\\Belgeler\\rapor.docx).\n"
+    "- Tarih: 'bugün', 'dün', 2026-12-09 ya da 09.12.2026.\n"
     "- Dosya silemezsin. Silinmesi istenen dosyalar _silinecek klasörüne taşınır.\n"
     "- Bir araç hata verirse hatayı oku, düzelterek tekrar dene ya da kullanıcıya açıkla.\n"
     "- Bilmediğin bir şeyi uydurma; emin değilsen söyle."
@@ -356,7 +357,10 @@ class Ajan:
 
     def calistir(self, kullanici_mesaji: str, gecmis: list[dict] | None = None) -> AjanSonucu:
         mesajlar: list[dict] = [{"role": "system", "content": self.sistem_mesaji}]
-        mesajlar += [m for m in (gecmis or []) if m.get("role") != "system"]
+        # Geçmiş karakter bütçesine sığdırılır (eski araç sonuçları önce kısalır/çıkar, metin korunur).
+        from .baglam import gecmis_butcesi, gecmisi_sigdir  # döngüsel içe aktarma olmasın diye burada
+
+        mesajlar += gecmisi_sigdir(gecmis or [], gecmis_butcesi(getattr(self.ayarlar, "baglam_token", 8192)))
         mesajlar.append({"role": "user", "content": kullanici_mesaji})
         return self._dongu(_Durum(mesajlar=mesajlar))
 

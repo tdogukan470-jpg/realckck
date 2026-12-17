@@ -22,7 +22,7 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")  # Windows konsolunda Türkçe karakterler
     ayar_yolu = sys.argv[1] if len(sys.argv) > 1 else "config.yaml"
     ayarlar = ayarlari_yukle(ayar_yolu)
-    llm = OllamaLLM(ayarlar.model, ayarlar.ollama_url)
+    llm = OllamaLLM(ayarlar.model, ayarlar.ollama_url, secenekler={"num_ctx": ayarlar.baglam_token})
     try:
         yuklu = llm.modeller()
     except OllamaHatasi as e:

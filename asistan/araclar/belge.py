@@ -231,17 +231,15 @@ def belge_araclari() -> list[Arac]:
     return [
         Arac(
             "belge_ozetle",
-            "Uzun bir belgeyi (PDF, Word, metin) baştan sona özetler: parça parça okur, her parçayı özetler, "
-            "tek özet döndürür. 'Şu dosyayı özetle' isteklerinde dosya_oku yerine bunu kullan. "
-            "Belirli bir konu isteniyorsa odak ver.",
+            "Belgeyi (PDF, Word, metin) baştan sona özetler. Özet isteğinde dosya_oku yerine bunu kullan.",
             belge_ozetle,
             {
                 "type": "object",
                 "properties": {
-                    "yol": {"type": "string", "description": "Belgenin tam yolu, örn. D:\\Belgeler\\rapor.pdf"},
-                    "odak": {"type": "string", "description": "İsteğe bağlı: özellikle neye odaklanılsın (örn. 'tarihler ve tutarlar')"},
-                    "uzunluk": {"type": "string", "enum": ["kisa", "orta", "uzun"], "description": "Özet uzunluğu (varsayılan orta)"},
-                    "baslangic": {"type": "integer", "description": "Çok uzun belgede kalan kısım için sonraki_baslangic değeri"},
+                    "yol": {"type": "string"},
+                    "odak": {"type": "string", "description": "örn. tutarlar"},
+                    "uzunluk": {"type": "string", "enum": ["kisa", "orta", "uzun"]},
+                    "baslangic": {"type": "integer"},
                 },
                 "required": ["yol"],
             },
