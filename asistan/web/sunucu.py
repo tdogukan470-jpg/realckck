@@ -165,11 +165,13 @@ class AsistanSunucu:
             s.bekleyen = sonuc.bekleyen
             s.onay_id = uuid.uuid4().hex
             b = sonuc.bekleyen
+            argumanlar = b.arac.dogrula(b.cagri.argumanlar)
             onay = {
                 "onay_id": s.onay_id,
                 "arac": b.cagri.ad,
                 "aciklama": b.arac.aciklama,
-                "argumanlar": b.arac.dogrula(b.cagri.argumanlar),
+                "argumanlar": argumanlar,
+                "onizleme": self._onizleme(b.arac, argumanlar),
             }
         else:
             s.bekleyen = None
@@ -181,6 +183,16 @@ class AsistanSunucu:
             "araclar": araclar,
             "onay": onay,
         }
+
+    def _onizleme(self, arac, argumanlar: dict) -> dict | None:
+        """Onay kutusunda 'ne olacak' listesi. Hata verirse onay yine sorulur, hata kutuda görünür
+        (araç onaylanınca aynı hatayı verir, hiçbir şey yapmaz)."""
+        if arac.onizleme is None:
+            return None
+        try:
+            return arac.onizleme(self.ayarlar, argumanlar)
+        except Exception as e:  # önizleme hatası onay akışını bozmasın
+            return {"baslik": f"Önizleme hazırlanamadı: {e}", "satirlar": [], "fazlasi": 0, "hata": True}
 
     def _llm_hatasi(self, s: Sohbet, e: Exception) -> dict:
         islem_kaydet(self.ayarlar, "web:model_hatasi", basarili=False, hata=f"{type(e).__name__}: {e}")

@@ -365,3 +365,33 @@ def test_senaryo_buyuk_klasor_onerisi_modele_kesilmeden_gider(web, ortam):
     r = c.post("/api/sohbet", json={"mesaj": "İndirilenler'i düzenle"}).json()
     assert r["cevap"] == "150 dosya için öneri hazır."
     kesilme_yok(llm)
+
+
+def test_senaryo_onay_kutusu_tasinacaklari_listeler_yeni_dosyaya_dokunmaz(web, ortam, masaustu):
+    """Öneri ile onay arasında gelen dosya onay listesinde yok ve taşınmıyor (NEXT_ACTIONS #23)."""
+    c, llm = web(_duzen_senaryosu(masaustu))
+    r1 = c.post("/api/sohbet", json={"mesaj": "Masaüstünü türe göre düzenle"}).json()
+    (masaustu / "sonradan indirilen.pdf").write_bytes(b"yeni")
+    r2 = c.post("/api/sohbet", json={"mesaj": "evet uygula", "sohbet_id": r1["sohbet_id"]}).json()
+    o = r2["onay"]["onizleme"]
+    assert "7 dosya taşınacak" in o["baslik"] and len(o["satirlar"]) == 7
+    assert not any("sonradan" in s for s in o["satirlar"])
+    assert any(s.startswith("tatil fotoğrafı.jpg") for s in o["satirlar"])
+    r3 = onayla(c, r2)
+    assert r3["cevap"] == "7 dosya taşındı."
+    assert (masaustu / "sonradan indirilen.pdf").is_file()
+    kesilme_yok(llm)
+
+
+def test_senaryo_onizleme_hatasi_onayi_bozmaz(web, masaustu):
+    """Öneri yokken uygula istenirse: onay kutusu hatayı gösterir, onaylansa da hiçbir şey taşınmaz."""
+    c, _ = web([
+        AracCagrisi("klasor_duzenle_uygula", {"yol": str(masaustu)}),
+        lambda mesajlar, araclar: json.loads(arac_mesajlari(mesajlar)[-1]).get("hata", ""),
+    ])
+    r1 = c.post("/api/sohbet", json={"mesaj": "Masaüstünü düzenle"}).json()
+    assert r1["durum"] == "onay_bekliyor"
+    assert r1["onay"]["onizleme"]["hata"] and "öneri yok" in r1["onay"]["onizleme"]["baslik"]
+    r2 = onayla(c, r1)
+    assert "öneri yok" in r2["cevap"]
+    assert (masaustu / "rapor.pdf").is_file()

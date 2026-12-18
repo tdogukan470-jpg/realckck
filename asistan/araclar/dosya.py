@@ -16,6 +16,8 @@ from __future__ import annotations
 import fnmatch
 import json
 import os
+import re
+import secrets
 import shutil
 import stat
 from collections import Counter
@@ -37,6 +39,9 @@ AZAMI_ICERIK_ARAMA_BAYT = 2 * 1024 * 1024  # içerikte aramada 2 MB üstü metin
 AZAMI_PLAN_GOSTER = 40  # düzen önerisinde modele gösterilen en fazla dosya (tamamı yine uygulanır)
 AZAMI_GEZINTI = 50000  # bir aramada en fazla bu kadar öğeye bakılır
 SILINECEK_KAYIT = "_kayit.jsonl"
+ONERI_GECERLILIK_SN = 24 * 3600  # düzen önerisi 24 saat sonra geçersiz (yeni öneri istenir)
+ONAY_ONIZLEME_SATIR = 200  # onay kutusunda gösterilen en fazla taşıma satırı
+_ONERI_KIMLIK = re.compile(r"^[0-9a-f]{8}$")
 
 METIN_UZANTILARI = {".txt", ".md", ".csv", ".log", ".json", ".ini", ".xml", ".yaml", ".yml", ".py", ".bat"}
 OKUNABILIR = METIN_UZANTILARI | {".pdf", ".docx", ".xlsx", ".xlsm"}
@@ -503,37 +508,166 @@ def _duzen_plani(ayarlar: Ayarlar, yol: str, yontem: str) -> tuple[Path, list[di
     return kok, plan
 
 
+def _oneri_dizini(ayarlar: Ayarlar) -> Path:
+    # Asistanın kendi veri klasörü: dosya araçları buraya erişemez, model öneriyi değiştiremez.
+    return ayarlar.veri_dizini / "oneriler"
+
+
+def _ayni_yol(a: Path | str, b: Path | str) -> bool:
+    return os.path.normcase(str(a)) == os.path.normcase(str(b))
+
+
+def _oneri_kaydet(ayarlar: Ayarlar, kok: Path, yontem: str, plan: list[dict]) -> str:
+    d = _oneri_dizini(ayarlar)
+    d.mkdir(parents=True, exist_ok=True)
+    for _ in range(20):
+        kimlik = secrets.token_hex(4)
+        try:
+            # "x": var olan öneri asla ezilmez.
+            with open(d / f"{kimlik}.json", "x", encoding="utf-8", newline="\n") as f:
+                json.dump({"kimlik": kimlik, "zaman": datetime.now().timestamp(), "klasor": str(kok),
+                           "yontem": yontem, "plan": plan}, f, ensure_ascii=False)
+            return kimlik
+        except FileExistsError:
+            continue
+    raise RuntimeError("Öneri kimliği üretilemedi.")
+
+
+def _oneri_yukle(ayarlar: Ayarlar, kok: Path, yontem: str | None, kimlik: str | None) -> dict:
+    """Uygulanacak öneriyi bul: kimlik verildiyse o, yoksa bu klasör (+yöntem) için en yeni öneri."""
+    d = _oneri_dizini(ayarlar)
+    if kimlik:
+        kimlik = str(kimlik).strip().lower()
+        if not _ONERI_KIMLIK.match(kimlik) or not (d / f"{kimlik}.json").is_file():
+            raise ValueError(f"'{kimlik}' kimlikli öneri yok. Önce klasor_duzen_onerisi çağır.")
+        oneri = json.loads((d / f"{kimlik}.json").read_text(encoding="utf-8"))
+        if not _ayni_yol(oneri["klasor"], kok):
+            raise ValueError(f"Bu öneri başka bir klasör için: {oneri['klasor']}")
+        if yontem and yontem != oneri["yontem"]:
+            raise ValueError(f"Bu öneri '{oneri['yontem']}' yöntemiyle hazırlandı, '{yontem}' değil.")
+    else:
+        adaylar = []
+        if d.is_dir():
+            for f in d.glob("*.json"):
+                try:
+                    o = json.loads(f.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if _ayni_yol(o.get("klasor", ""), kok) and (not yontem or o.get("yontem") == yontem):
+                    adaylar.append(o)
+        if not adaylar:
+            raise ValueError(f"{kok} için öneri yok. Önce klasor_duzen_onerisi çağır ve kullanıcıya göster.")
+        oneri = max(adaylar, key=lambda o: o["zaman"])
+    if datetime.now().timestamp() - oneri["zaman"] > ONERI_GECERLILIK_SN:
+        raise ValueError("Öneri 24 saatten eski. Yeni öneri al (klasor_duzen_onerisi) ve kullanıcıya göster.")
+    if (d / f"{oneri['kimlik']}.uygulandi").exists():
+        raise ValueError("Bu öneri zaten uygulandı. Yeni düzen için yeniden klasor_duzen_onerisi çağır.")
+    return oneri
+
+
+def _oneri_durumu(o: dict, kok: Path, ayarlar: Ayarlar) -> str | None:
+    """Öneriden bu yana dosya değişti mi? None = taşınabilir, metin = atlanma nedeni."""
+    k, h = Path(o["kaynak"]), Path(o["hedef"])
+    if not _ayni_yol(k.parent, kok) or not _ayni_yol(h.parent.parent, kok):
+        return "öneri kaydı geçersiz"
+    try:
+        guvenli_yol(k, ayarlar)
+        guvenli_yol(h, ayarlar)
+        st = os.stat(k, follow_symlinks=False)
+    except FileNotFoundError:
+        return "artık yok (taşınmış ya da silinmiş)"
+    except (OSError, IzinHatasi) as e:
+        return f"erişilemedi: {e}"
+    if not stat.S_ISREG(st.st_mode):
+        return "artık dosya değil"
+    if st.st_size != o.get("boyut") or st.st_mtime_ns != o.get("degisim_ns"):
+        return "öneriden sonra değişti"
+    return None
+
+
 def klasor_duzen_onerisi(ayarlar: Ayarlar, yol: str, yontem: str = "tur") -> dict:
-    """SADECE öneri: klasördeki (alt klasörler hariç) dosyaları türe ya da aya göre gruplama planı. Hiçbir şey taşımaz."""
+    """SADECE öneri: klasördeki (alt klasörler hariç) dosyaları türe ya da aya göre gruplama planı. Hiçbir şey taşımaz.
+    Plan `veri/oneriler/<kimlik>.json`'a kaydedilir; uygula SADECE bu listedeki dosyaları taşır."""
     kok, plan = _duzen_plani(ayarlar, yol, yontem)
+    for o in plan:
+        try:
+            st = os.stat(o["kaynak"], follow_symlinks=False)
+            o["boyut"], o["degisim_ns"] = st.st_size, st.st_mtime_ns
+        except OSError:
+            o["boyut"] = o["degisim_ns"] = None
+    kimlik = _oneri_kaydet(ayarlar, kok, yontem, plan)
     ozet = Counter(o["klasor"] for o in plan)
     return {
         "klasor": str(kok),
         "yontem": yontem,
+        "oneri_kimligi": kimlik,
         "tasinacak_dosya": len(plan),
         "ozet": dict(sorted(ozet.items())),
-        "not": "Hiçbir şey taşınmadı. Kullanıcı onaylarsa klasor_duzenle_uygula aynı yöntemle çağrılır.",
+        "not": "Hiçbir şey taşınmadı. Kullanıcı onaylarsa klasor_duzenle_uygula bu oneri_kimligi ile çağrılır; "
+               "sadece bu listedeki dosyalar taşınır.",
         # Modele kısa plan: dosya adı + gideceği alt klasör (tam yollar klasor + klasor/dosya'dan çıkar).
         "plan_gosterilen": min(len(plan), AZAMI_PLAN_GOSTER),
         "plan": [{"dosya": o["dosya"], "klasor": o["klasor"]} for o in plan[:AZAMI_PLAN_GOSTER]],
     }
 
 
-def klasor_duzenle_uygula(ayarlar: Ayarlar, yol: str, yontem: str = "tur") -> dict:
-    """Öneriyi uygular (planı yeniden hesaplar). Ezme yok; her taşıma loglanır."""
-    kok, plan = _duzen_plani(ayarlar, yol, yontem)
-    tasinan, hatalar = [], []
-    for o in plan:
+def klasor_duzenle_uygula(ayarlar: Ayarlar, yol: str, yontem: str | None = None,
+                          oneri_kimligi: str | None = None) -> dict:
+    """Kayıtlı öneriyi uygular: SADECE öneride listelenen ve o zamandan beri değişmemiş dosyalar taşınır.
+    Öneriden sonra gelen yeni dosyalara dokunulmaz. Ezme yok; her taşıma loglanır."""
+    kok = guvenli_yol(yol, ayarlar)
+    _klasor_olmali(kok)
+    oneri = _oneri_yukle(ayarlar, kok, yontem, oneri_kimligi)
+    # Uygulandı işareti ÖNCE ("x": iki kez aynı anda uygulanamaz).
+    with open(_oneri_dizini(ayarlar) / f"{oneri['kimlik']}.uygulandi", "x", encoding="utf-8") as f:
+        f.write(datetime.now().isoformat(timespec="seconds"))
+    tasinan, hatalar, atlanan = [], [], []
+    for o in oneri["plan"]:
+        neden = _oneri_durumu(o, kok, ayarlar)
+        if neden:
+            atlanan.append({"dosya": o["dosya"], "neden": neden})
+            continue
         try:
             hedef = guvenli_yol(o["hedef"], ayarlar)
-            gercek = _tasi(Path(o["kaynak"]), hedef, ayarlar, "klasor_duzenle", yontem=yontem)
+            gercek = _tasi(Path(o["kaynak"]), hedef, ayarlar, "klasor_duzenle",
+                           yontem=oneri["yontem"], oneri=oneri["kimlik"])
             tasinan.append({"dosya": o["dosya"], "hedef": str(gercek)})
         except Exception as e:  # bir dosyanın hatası diğerlerini durdurmasın
             hatalar.append({"dosya": o["dosya"], "hata": f"{type(e).__name__}: {e}"})
-    return {"klasor": str(kok), "tasinan": len(tasinan), "hatali": len(hatalar),
-            "ozet": dict(sorted(Counter(Path(t["hedef"]).parent.name for t in tasinan).items())),
-            "hatalar": hatalar[:20],
-            "ayrinti": [{"dosya": t["dosya"], "hedef": t["hedef"]} for t in tasinan[:AZAMI_PLAN_GOSTER]]}
+    onerideki = {os.path.normcase(o["kaynak"]) for o in oneri["plan"]}
+    _, simdiki = _duzen_plani(ayarlar, str(kok), oneri["yontem"])
+    yeni = [o["dosya"] for o in simdiki if os.path.normcase(o["kaynak"]) not in onerideki]
+    sonuc = {"klasor": str(kok), "oneri_kimligi": oneri["kimlik"], "tasinan": len(tasinan),
+             "hatali": len(hatalar), "atlanan": len(atlanan),
+             "ozet": dict(sorted(Counter(Path(t["hedef"]).parent.name for t in tasinan).items())),
+             "hatalar": hatalar[:20], "atlananlar": atlanan[:20],
+             "ayrinti": [{"dosya": t["dosya"], "hedef": t["hedef"]} for t in tasinan[:AZAMI_PLAN_GOSTER]]}
+    if yeni:
+        sonuc["dokunulmayan_yeni_dosya"] = len(yeni)
+        sonuc["not"] = (f"Öneriden sonra gelen {len(yeni)} dosyaya dokunulmadı "
+                        f"(örn. {', '.join(yeni[:5])}). Onlar için yeni öneri gerekir.")
+    return sonuc
+
+
+def klasor_duzenle_onizleme(ayarlar: Ayarlar, argumanlar: dict) -> dict:
+    """Onay kutusu için: bu çağrı onaylanırsa hangi dosyalar nereye taşınacak (hiçbir şeye dokunmaz)."""
+    kok = guvenli_yol(argumanlar["yol"], ayarlar)
+    oneri = _oneri_yukle(ayarlar, kok, argumanlar.get("yontem"), argumanlar.get("oneri_kimligi"))
+    satirlar, atlanacak = [], 0
+    for o in oneri["plan"]:
+        neden = _oneri_durumu(o, kok, ayarlar)
+        if neden:
+            atlanacak += 1
+            satirlar.append(f"{o['dosya']}  (atlanacak: {neden})")
+        else:
+            satirlar.append(f"{o['dosya']}  →  {o['klasor']}{os.sep}")
+    tasinacak = len(oneri["plan"]) - atlanacak
+    baslik = f"{kok} içinde {tasinacak} dosya taşınacak"
+    if atlanacak:
+        baslik += f", {atlanacak} dosya atlanacak"
+    return {"baslik": baslik + ". Listede olmayan dosyalara dokunulmaz.",
+            "satirlar": satirlar[:ONAY_ONIZLEME_SATIR],
+            "fazlasi": max(0, len(satirlar) - ONAY_ONIZLEME_SATIR)}
 
 
 # ---------------------------------------------------------------- kayıt
@@ -574,8 +708,9 @@ def dosya_araclari() -> list[Arac]:
              klasor_duzen_onerisi,
              _sema({"yol": _YOL, "yontem": {"type": "string", "enum": ["tur", "tarih"]}}, ["yol"])),
         Arac("klasor_duzenle_uygula",
-             "Öneriyi uygular. SADECE kullanıcı öneriyi görüp onaylayınca.",
+             "Öneriyi uygular (sadece öneride listelenen dosyalar). SADECE kullanıcı öneriyi görüp onaylayınca.",
              klasor_duzenle_uygula,
-             _sema({"yol": _YOL, "yontem": {"type": "string", "enum": ["tur", "tarih"]}}, ["yol"]),
-             degistirir=True),
+             _sema({"yol": _YOL, "yontem": {"type": "string", "enum": ["tur", "tarih"]},
+                    "oneri_kimligi": {"type": "string"}}, ["yol"]),
+             degistirir=True, onizleme=klasor_duzenle_onizleme),
     ]

@@ -34,6 +34,9 @@ class Arac:
     # True ise fonksiyon `llm=` anahtar argümanıyla çağrılır (ajan kendi modelini verir).
     # Model bu parametreyi göremez/veremez: şemada yoktur, verirse "bilinmeyen parametre" hatası alır.
     llm_gerekir: bool = False
+    # Onay kutusu için önizleme: fonk(ayarlar, dogrulanmis_argumanlar) -> {"baslik", "satirlar", "fazlasi"}.
+    # Hiçbir şeye dokunmamalı. Kullanıcı "ne olacak"ı argümanlardan değil buradan görür.
+    onizleme: Callable[..., Any] | None = None
 
     def ollama_tanimi(self) -> dict:
         """Modele giden tanım. Bu metin HER ajan çağrısında bağlama girer (24 araçta ~7.000 karakter):

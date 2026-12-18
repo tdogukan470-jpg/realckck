@@ -372,6 +372,7 @@ def test_duzen_onerisi_hicbir_sey_tasimaz(dolu):
 
 def test_duzen_uygula_tur(dolu):
     b = dolu["belgeler"]
+    klasor_duzen_onerisi(dolu["ayarlar"], str(b))
     s = klasor_duzenle_uygula(dolu["ayarlar"], str(b))
     assert s["hatali"] == 0 and s["tasinan"] == 6
     assert (b / "PDF" / "rapor.pdf").is_file()
