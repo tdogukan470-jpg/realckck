@@ -114,6 +114,7 @@ Beklenen son satır: `BAŞARILI: model aracı doğru çağırdı.` `BAŞARISIZ` 
 
 ## Kullanım notları
 - Dosya taşıma, silme isteği (`_silinecek`'e taşıma), klasör düzenleme, Word/Excel oluşturma ve not dışa aktarma **her seferinde sarı bir onay kutusu** açar. "Onayla" demeden hiçbir dosyaya dokunulmaz. Onay beklerken yeni mesaj yazarsanız o işlem yapılmaz.
+- Yanlışlıkla `_silinecek`'e giden bir dosyayı geri istemek için yazın: "Ödev Notları.txt'yi geri al". Asistan dosyayı asıl yerine koyar; orada aynı adlı yeni bir dosya varsa onu ezmez, geri geleni `_1` ekiyle koyar. `_silinecek` içinde neyin nereden geldiğini görmek için: "D:\_silinecek klasöründe neler var?".
 - Klasör düzenlemede asistan önce bir **öneri** gösterir; onay kutusunda hangi dosyanın hangi alt klasöre gideceği tek tek listelenir. Sadece o listedeki dosyalar taşınır: öneriden sonra klasöre gelen ya da bu arada değişen dosyalara dokunulmaz. Öneri 24 saat geçerlidir. (Öneriler `D:\Asistan\veri\oneriler\` altında saklanır.)
 - Pencereye dosya sürüklerseniz (ya da 📎), dosyanın **kopyası** `D:\Asistana_Gelenler\` klasörüne konur ve yolu mesaja eklenir. Asıl dosyanıza dokunulmaz. En fazla 50 MB.
 - Sayfayı yenilerseniz ekrandaki sohbet temizlenir (sohbet geçmişi şimdilik diske kaydedilmiyor; asistan kapanınca unutulur).

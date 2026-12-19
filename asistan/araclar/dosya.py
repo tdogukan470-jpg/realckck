@@ -39,6 +39,7 @@ AZAMI_ICERIK_ARAMA_BAYT = 2 * 1024 * 1024  # içerikte aramada 2 MB üstü metin
 AZAMI_PLAN_GOSTER = 40  # düzen önerisinde modele gösterilen en fazla dosya (tamamı yine uygulanır)
 AZAMI_GEZINTI = 50000  # bir aramada en fazla bu kadar öğeye bakılır
 SILINECEK_KAYIT = "_kayit.jsonl"
+AZAMI_BEKLEYEN_GOSTER = 50  # _silinecek listesinde / hata mesajında gösterilen en fazla kayıt
 ONERI_GECERLILIK_SN = 24 * 3600  # düzen önerisi 24 saat sonra geçersiz (yeni öneri istenir)
 ONAY_ONIZLEME_SATIR = 200  # onay kutusunda gösterilen en fazla taşıma satırı
 _ONERI_KIMLIK = re.compile(r"^[0-9a-f]{8}$")
@@ -197,7 +198,13 @@ def dosya_listele(ayarlar: Ayarlar, yol: str, gizli_dahil: bool = False, azami: 
             except OSError:
                 continue
     ogeler.sort(key=lambda o: (o["tur"] != "klasor", o["ad"].lower()))
-    return {"klasor": str(p), "toplam": toplam, "gosterilen": len(ogeler), "ogeler": ogeler}
+    sonuc = {"klasor": str(p), "toplam": toplam, "gosterilen": len(ogeler), "ogeler": ogeler}
+    if p.name.lower() == ayarlar.silinecek_klasor_adi.lower() and (p / SILINECEK_KAYIT).is_file():
+        # _silinecek'in kendisi listelenince: her dosyanın asıl yeri (geri almak için).
+        bekleyen = _bekleyenler(p)
+        sonuc["geri_alinabilir"] = [_bekleyen_ozeti(k) for k in bekleyen[:AZAMI_BEKLEYEN_GOSTER]]
+        sonuc["geri_alinabilir_toplam"] = len(bekleyen)
+    return sonuc
 
 
 def _metin_dosyasi_oku(p: Path) -> str:
@@ -479,6 +486,140 @@ def dosya_sil_istegi(ayarlar: Ayarlar, yol: str, neden: str = "") -> dict:
     }
 
 
+# ---------------------------------------------------------------- _silinecek'ten geri alma
+
+
+def _kayitlari_oku(cop: Path) -> list[dict]:
+    """_kayit.jsonl satırları (bozuk satırlar atlanır; kayıt elle düzenlenmiş olabilir)."""
+    satirlar = []
+    try:
+        metin = (cop / SILINECEK_KAYIT).read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return []
+    for satir in metin.splitlines():
+        try:
+            k = json.loads(satir)
+        except ValueError:
+            continue
+        if isinstance(k, dict) and isinstance(k.get("simdiki_yer"), str):
+            satirlar.append(k)
+    return satirlar
+
+
+def _bekleyenler(cop: Path) -> list[dict]:
+    """Henüz geri alınmamış ve dosyası hâlâ _silinecek'te duran kayıtlar, en yenisi önce.
+
+    Kayıt sadece sona eklenir (yeniden yazılmaz): geri alma ayrı bir satır olarak yazılır
+    ({"islem": "geri_alindi", "simdiki_yer": ...}). Aynı yere sonradan yeniden silinen dosya
+    olabilir, bu yüzden satırlar sırayla işlenir: geri alma satırı o ana kadarki kaydı kapatır."""
+    acik: dict[str, tuple[int, dict]] = {}
+    for sira, k in enumerate(_kayitlari_oku(cop)):
+        anahtar = os.path.normcase(k["simdiki_yer"])
+        if k.get("islem") == "geri_alindi":
+            acik.pop(anahtar, None)
+        elif isinstance(k.get("asil_yer"), str):
+            acik[anahtar] = (sira, k)
+    # Zaman saniye çözünürlüğünde; aynı saniyedeki kayıtlarda dosyadaki sıra belirler.
+    kalan = sorted((v for v in acik.values() if os.path.lexists(v[1]["simdiki_yer"])),
+                   key=lambda v: (str(v[1].get("zaman", "")), v[0]), reverse=True)
+    return [k for _, k in kalan]
+
+
+def _bekleyen_ozeti(k: dict) -> dict:
+    o = {"simdiki_yer": k["simdiki_yer"], "asil_yer": k["asil_yer"], "zaman": k.get("zaman", "")}
+    if k.get("neden"):
+        o["neden"] = k["neden"]
+    return o
+
+
+def _geri_alma_plani(ayarlar: Ayarlar, yol: str) -> tuple[Path, Path, Path, dict | None]:
+    """(şimdiki yer, asıl yer, _silinecek klasörü, kayıt) bulur. Hiçbir şeye dokunmaz."""
+    p = guvenli_yol(yol, ayarlar)
+    kok = _izinli_kok(p, ayarlar)
+    cop = kok / ayarlar.silinecek_klasor_adi
+    bekleyen = _bekleyenler(cop)
+    if _silinecek_mi(p.relative_to(kok), ayarlar):
+        if _ayni_yol(p, cop):
+            raise ValueError("_silinecek klasörünün kendisi geri alınamaz; içindeki bir dosyayı ver.")
+        if not os.path.lexists(p):
+            raise FileNotFoundError(2, "_silinecek içinde böyle bir dosya yok", str(p))
+        kayit = next((k for k in bekleyen if _ayni_yol(k["simdiki_yer"], p)), None)
+        if kayit is not None:
+            asil = Path(kayit["asil_yer"])
+        elif icinde_mi(str(p), str(cop)):
+            # Kayıt yok (elle konmuş ya da silinmiş bir klasörün içinden tek dosya): aynı alt yol.
+            asil = kok / p.relative_to(cop)
+        else:
+            raise ValueError(f"Bu dosyanın asıl yeri bilinmiyor: {p}")
+        return p, asil, cop, kayit
+    # Asıl yer verildi: o yerden silinen en yeni kayıt.
+    kayit = next((k for k in bekleyen if _ayni_yol(k["asil_yer"], p)), None)
+    if kayit is None:
+        ornek = "; ".join(f"{k['asil_yer']} (şimdi: {k['simdiki_yer']})" for k in bekleyen[:10])
+        raise FileNotFoundError(
+            2, "Bu yerden silinmiş ve hâlâ _silinecek'te duran dosya yok. "
+               + (f"Geri alınabilecekler: {ornek}" if ornek else f"{cop} boş ya da kayıt yok."), str(p))
+    return Path(kayit["simdiki_yer"]), Path(kayit["asil_yer"]), cop, kayit
+
+
+def silinecekten_geri_al(ayarlar: Ayarlar, yol: str) -> dict:
+    """_silinecek'e taşınmış dosyayı asıl yerine geri taşır. Asıl yerde aynı adlı dosya varsa
+    EZİLMEZ (ada _1 eklenir). `yol`: _silinecek'teki şimdiki yer ya da dosyanın asıl yeri."""
+    kaynak, asil, cop, kayit = _geri_alma_plani(ayarlar, yol)
+    kaynak = guvenli_yol(kaynak, ayarlar)
+    hedef = guvenli_yol(asil, ayarlar)  # config sonradan değiştiyse asıl yer artık izinli olmayabilir
+    kok = _izinli_kok(hedef, ayarlar)
+    if _silinecek_mi(hedef.relative_to(kok), ayarlar):
+        raise ValueError(f"Asıl yer de bir _silinecek klasöründe görünüyor, geri alınmadı: {hedef}")
+    gercek = _tasi(kaynak, hedef, ayarlar, "silinecekten_geri_al", kayitli=kayit is not None)
+    with open(cop / SILINECEK_KAYIT, "a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"zaman": datetime.now().isoformat(timespec="seconds"), "islem": "geri_alindi",
+                            "simdiki_yer": str(kaynak), "geri_yer": str(gercek)},
+                           ensure_ascii=False) + "\n")
+    sonuc = {"geri_alinan": str(kaynak), "yeni_yer": str(gercek)}
+    notlar = []
+    if not _ayni_yol(gercek, hedef):
+        notlar.append(f"Asıl yerde aynı adlı dosya vardı, ezilmedi; {gercek.name} adıyla kondu.")
+    if kayit is None:
+        notlar.append("Kayıtta yoktu; _silinecek içindeki klasör yapısına göre geri kondu.")
+    if notlar:
+        sonuc["not"] = " ".join(notlar)
+    return sonuc
+
+
+def silinecekten_geri_al_onizleme(ayarlar: Ayarlar, argumanlar: dict) -> dict:
+    kaynak, asil, _, kayit = _geri_alma_plani(ayarlar, argumanlar["yol"])
+    hedef = guvenli_yol(asil, ayarlar)
+    satirlar = [f"{kaynak}  →  {hedef}"]
+    if os.path.lexists(hedef):
+        satirlar.append(f"Orada aynı adlı dosya var: ezilmez, {_bos_ad(hedef).name} adıyla konur.")
+    if kayit is None:
+        satirlar.append("Kayıtta yok: klasör yapısına göre geri konacak.")
+    elif kayit.get("zaman"):
+        satirlar.append(f"Silinme isteği: {kayit['zaman']}" + (f" ({kayit['neden']})" if kayit.get("neden") else ""))
+    return {"baslik": "Dosya _silinecek klasöründen asıl yerine geri taşınacak.", "satirlar": satirlar, "fazlasi": 0}
+
+
+def dosya_tasi_onizleme(ayarlar: Ayarlar, argumanlar: dict) -> dict:
+    k = guvenli_yol(argumanlar["kaynak"], ayarlar)
+    h = guvenli_yol(argumanlar["hedef"], ayarlar)
+    if h.is_dir():
+        h = h / k.name
+    satirlar = [f"{k}  →  {h}"]
+    if os.path.lexists(h):
+        satirlar.append(f"Hedefte aynı adlı dosya var: ezilmez, {_bos_ad(h).name} adıyla konur.")
+    return {"baslik": "Taşınacak / yeniden adlandırılacak:", "satirlar": satirlar, "fazlasi": 0}
+
+
+def dosya_sil_istegi_onizleme(ayarlar: Ayarlar, argumanlar: dict) -> dict:
+    p = guvenli_yol(argumanlar["yol"], ayarlar)
+    kok = _izinli_kok(p, ayarlar)
+    hedef = kok / ayarlar.silinecek_klasor_adi / p.relative_to(kok)
+    tur = "Klasör" if p.is_dir() else "Dosya"
+    return {"baslik": f"{tur} SİLİNMEYECEK; _silinecek klasörüne taşınacak (geri alınabilir).",
+            "satirlar": [f"{p}  →  {hedef}"], "fazlasi": 0}
+
+
 def _kategori(p: Path) -> str:
     uz = p.suffix.lower()
     for ad, uzantilar in KATEGORILER.items():
@@ -697,12 +838,16 @@ def dosya_araclari() -> list[Arac]:
              "Taşır ya da yeniden adlandırır. Hedef klasörse içine taşır. Ezmez (_1 ekler).",
              dosya_tasi,
              _sema({"kaynak": {"type": "string"}, "hedef": {"type": "string"}}, ["kaynak", "hedef"]),
-             degistirir=True),
+             degistirir=True, onizleme=dosya_tasi_onizleme),
         Arac("dosya_sil_istegi",
              "Silme isteği: dosya SİLİNMEZ, _silinecek klasörüne taşınır.",
              dosya_sil_istegi,
              _sema({"yol": {"type": "string"}, "neden": {"type": "string"}}, ["yol"]),
-             degistirir=True),
+             degistirir=True, onizleme=dosya_sil_istegi_onizleme),
+        Arac("silinecekten_geri_al",
+             "_silinecek'e taşınan dosyayı asıl yerine geri taşır. yol: şimdiki ya da asıl yeri.",
+             silinecekten_geri_al, _sema({"yol": _YOL}, ["yol"]),
+             degistirir=True, onizleme=silinecekten_geri_al_onizleme),
         Arac("klasor_duzen_onerisi",
              "Klasörü türe ya da aya göre düzenleme ÖNERİSİ. Hiçbir şey taşımaz.",
              klasor_duzen_onerisi,

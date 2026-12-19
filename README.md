@@ -6,7 +6,7 @@ Beyin: **Ollama** üzerinden yerel bir dil modeli (RTX 4050 6 GB + 24 GB RAM →
 
 ## Neler yapacak
 - **Notlar / günlük:** "not al", "bugün ne yaptım", "bu haftanın özeti" — notlar yerel SQLite + Markdown.
-- **Klasörler:** sadece izin verilen klasörlerde (varsayılan `D:\`) arama, listeleme, düzenleme önerisi, taşıma/yeniden adlandırma. **Silme yok** — silinecekler `_silinecek/` klasörüne taşınır.
+- **Klasörler:** sadece izin verilen klasörlerde (varsayılan `D:\`) arama, listeleme, düzenleme önerisi, taşıma/yeniden adlandırma. **Silme yok** — silinecekler `_silinecek/` klasörüne taşınır; "geri al" denince asıl yerine geri konur (ezmeden, onaylı).
 - **Word (.docx):** okuma, özet çıkarma, yeni belge yazma (dilekçe, rapor, tutanak).
 - **Excel (.xlsx):** okuma, tablo analizi, formüllü tablo oluşturma.
 - **Hesap:** kesin sonuç için hesaplar Python'da yapılır, model tahmin etmez: ifade hesabı (kesirli tam aritmetik), birim çevirme (dönüm, m², litre, kg, °C...), alan/hacim, yüzde/KDV, tarih farkı. Koordinat dönüşümü henüz yok.

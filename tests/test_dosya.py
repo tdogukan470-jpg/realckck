@@ -394,9 +394,10 @@ def test_duzen_tarih(dolu):
 
 def test_araclar_kayitli_ve_degistirenler_isaretli():
     kayit = AracKaydi(dosya_araclari())
-    assert len(kayit) == 7
+    assert len(kayit) == 8
     degistiren = {a.ad for a in dosya_araclari() if a.degistirir}
-    assert degistiren == {"dosya_tasi", "dosya_sil_istegi", "klasor_duzenle_uygula"}
+    assert degistiren == {"dosya_tasi", "dosya_sil_istegi", "silinecekten_geri_al", "klasor_duzenle_uygula"}
+    assert all(a.onizleme is not None for a in dosya_araclari() if a.degistirir)
     for t in kayit.ollama_tanimlari():
         assert t["function"]["parameters"]["type"] == "object"
 

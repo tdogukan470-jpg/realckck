@@ -23,9 +23,10 @@ def _tanimlar():
 
 
 def test_arac_tanimlari_kucultuldu():
-    """Eskiden 12.805 karakterdi (2026-12-16 ölçümü). Bu sınır geri büyümeyi yakalar."""
+    """Eskiden 12.805 karakterdi (2026-12-16 ölçümü). Bu sınır geri büyümeyi yakalar.
+    2026-12-19: silinecekten_geri_al eklendi (+267 karakter, 9.137) → sınır 9.200."""
     metin = json.dumps(_tanimlar(), ensure_ascii=False)
-    assert len(metin) <= 9000, len(metin)
+    assert len(metin) <= 9200, len(metin)
 
 
 def test_arac_aciklamalari_kisa_ve_dolu():
