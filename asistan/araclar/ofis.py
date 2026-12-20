@@ -156,6 +156,16 @@ def _kalin_ekle(paragraf, metin: str) -> None:
             paragraf.add_run(parca).bold = (i % 2 == 1)
 
 
+def _docx_hazirla(ayarlar: Ayarlar, yol: str, icerik: str, baslik: str, tablo: list | None):
+    """docx_olustur ile önizlemenin ortak doğrulaması (hiçbir şeye dokunmaz)."""
+    p = _hedef_yol(ayarlar, yol, (".docx",))
+    if not icerik.strip() and not baslik.strip() and not tablo:
+        raise OfisHatasi("Belge boş olamaz: icerik, baslik ya da tablo ver.")
+    if len(icerik) > AZAMI_DOCX_METNI:
+        raise OfisHatasi(f"İçerik çok uzun (en fazla {AZAMI_DOCX_METNI} karakter).")
+    return p, _docx_satirlari(icerik), (_tablo_dogrula(tablo) if tablo else [])
+
+
 def docx_olustur(
     ayarlar: Ayarlar,
     yol: str,
@@ -168,13 +178,7 @@ def docx_olustur(
     import docx
     from docx.shared import Pt
 
-    p = _hedef_yol(ayarlar, yol, (".docx",))
-    if not icerik.strip() and not baslik.strip() and not tablo:
-        raise OfisHatasi("Belge boş olamaz: icerik, baslik ya da tablo ver.")
-    if len(icerik) > AZAMI_DOCX_METNI:
-        raise OfisHatasi(f"İçerik çok uzun (en fazla {AZAMI_DOCX_METNI} karakter).")
-    satirlar = _docx_satirlari(icerik)
-    tablo_satirlari = _tablo_dogrula(tablo) if tablo else []
+    p, satirlar, tablo_satirlari = _docx_hazirla(ayarlar, yol, icerik, baslik, tablo)
 
     def kaydet(hedef: Path):
         belge = docx.Document()
@@ -348,23 +352,8 @@ def _sayi_mi(v: Any) -> bool:
 # ---------------------------------------------------------------- Excel: oluşturma
 
 
-def xlsx_olustur(
-    ayarlar: Ayarlar,
-    yol: str,
-    sayfalar: list,
-    uzerine_yaz: bool = False,
-) -> dict:
-    """Excel dosyası oluşturur.
-
-    sayfalar: [{"ad": "Giderler", "basliklar": ["Kalem", "Tutar"], "satirlar": [["Kira", 5000], ...],
-                "toplam_satiri": true}]
-    '=' ile başlayan hücreler formüldür (izin listesindeki fonksiyonlar). toplam_satiri=true ise sayısal
-    sütunların altına =SUM(...) eklenir; aynı toplamlar Python'da hesaplanıp sonuçta da döner.
-    """
-    import openpyxl
-    from openpyxl.styles import Font, PatternFill
-    from openpyxl.utils import get_column_letter
-
+def _xlsx_hazirla(ayarlar: Ayarlar, yol: str, sayfalar: list):
+    """xlsx_olustur ile önizlemenin ortak doğrulaması (hiçbir şeye dokunmaz)."""
     p = _hedef_yol(ayarlar, yol, (".xlsx",))
     if not isinstance(sayfalar, list) or not sayfalar:
         raise OfisHatasi("En az bir sayfa ver: [{\"ad\": \"Sayfa1\", \"basliklar\": [...], \"satirlar\": [[...]]}].")
@@ -393,6 +382,27 @@ def xlsx_olustur(
             raise OfisHatasi(f"En fazla {AZAMI_SUTUN} sütun.")
         degerler = [[hucre_degeri(v) for v in r] for r in satirlar]
         hazir.append((ad, [str(b) for b in basliklar], degerler, _evet_mi(sf.get("toplam_satiri"))))
+    return p, hazir
+
+
+def xlsx_olustur(
+    ayarlar: Ayarlar,
+    yol: str,
+    sayfalar: list,
+    uzerine_yaz: bool = False,
+) -> dict:
+    """Excel dosyası oluşturur.
+
+    sayfalar: [{"ad": "Giderler", "basliklar": ["Kalem", "Tutar"], "satirlar": [["Kira", 5000], ...],
+                "toplam_satiri": true}]
+    '=' ile başlayan hücreler formüldür (izin listesindeki fonksiyonlar). toplam_satiri=true ise sayısal
+    sütunların altına =SUM(...) eklenir; aynı toplamlar Python'da hesaplanıp sonuçta da döner.
+    """
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    p, hazir = _xlsx_hazirla(ayarlar, yol, sayfalar)
 
     toplamlar: dict[str, dict] = {}
     formul_sayisi = 0
@@ -623,6 +633,49 @@ def xlsx_analiz(
     return sonuc
 
 
+# ---------------------------------------------------------------- onay önizlemesi
+
+
+def yazma_onizleme_satiri(ayarlar: Ayarlar, p: Path, uzerine_yaz: bool) -> tuple[str, Path]:
+    """Onay kutusu için: dosya nereye yazılacak, var olana ne olacak (ezme kuralı _guvenli_kaydet ile aynı).
+    Hiçbir şeye dokunmaz. (açıklama, gerçekte yazılacak yol) döner."""
+    if not p.exists():
+        return f"Yeni dosya oluşturulacak: {p}", p
+    if uzerine_yaz:
+        return (f"{p.name} zaten var: eski hâli yedeklenip ({ayarlar.yedek_dizini}) üzerine yazılacak.", p)
+    son = _bos_ad(p)
+    return f"{p.name} zaten var: ezilmeyecek, {son.name} adıyla yeni dosya oluşturulacak.", son
+
+
+def docx_olustur_onizleme(ayarlar: Ayarlar, argumanlar: dict) -> dict:
+    p, satirlar, tablo_satirlari = _docx_hazirla(
+        ayarlar, argumanlar["yol"], argumanlar.get("icerik", ""), argumanlar.get("baslik", ""),
+        argumanlar.get("tablo"))
+    baslik, son = yazma_onizleme_satiri(ayarlar, p, bool(argumanlar.get("uzerine_yaz")))
+    basliklar = [m for t, m in satirlar if t.startswith("h")]
+    bilgi = [f"Kaydedilecek yer: {son}",
+             f"{len(satirlar)} paragraf/madde" + (f", {len(tablo_satirlari)} satırlık tablo" if tablo_satirlari else "")]
+    if argumanlar.get("baslik", "").strip():
+        bilgi.append(f"Belge başlığı: {argumanlar['baslik'].strip()}")
+    bilgi += [f"Bölüm: {b}" for b in basliklar[:20]]
+    return {"baslik": baslik, "satirlar": bilgi, "fazlasi": max(0, len(basliklar) - 20), "birim": "bölüm"}
+
+
+def xlsx_olustur_onizleme(ayarlar: Ayarlar, argumanlar: dict) -> dict:
+    p, hazir = _xlsx_hazirla(ayarlar, argumanlar["yol"], argumanlar["sayfalar"])
+    baslik, son = yazma_onizleme_satiri(ayarlar, p, bool(argumanlar.get("uzerine_yaz")))
+    bilgi = [f"Kaydedilecek yer: {son}"]
+    for ad, basliklar, degerler, toplam in hazir:
+        formul = sum(1 for r in degerler for v in r if isinstance(v, str) and v.startswith("="))
+        parca = [f"{len(degerler)} satır", f"{len(basliklar)} sütun" if basliklar else "başlıksız"]
+        if formul:
+            parca.append(f"{formul} formül")
+        if toplam:
+            parca.append("altta toplam satırı")
+        bilgi.append(f"Sayfa “{ad}”: " + ", ".join(parca) + (f" — {', '.join(basliklar[:8])}" if basliklar else ""))
+    return {"baslik": baslik, "satirlar": bilgi, "fazlasi": 0}
+
+
 # ---------------------------------------------------------------- kayıt
 
 
@@ -644,7 +697,7 @@ def ofis_araclari() -> list[Arac]:
                     "icerik": {"type": "string"}, "baslik": {"type": "string"},
                     "tablo": {"type": "array", "items": {"type": "array"}}, "uzerine_yaz": _UZERINE},
                    ["yol", "icerik"]),
-             degistirir=True),
+             degistirir=True, onizleme=docx_olustur_onizleme),
         Arac("docx_ozetle",
              "Word belgesinin başlıkları ve metni; özeti sen yaz.",
              docx_ozetle,
@@ -664,5 +717,5 @@ def ofis_araclari() -> list[Arac]:
              _sema({"yol": {"type": "string"},
                     "sayfalar": {"type": "array", "items": {"type": "object"}}, "uzerine_yaz": _UZERINE},
                    ["yol", "sayfalar"]),
-             degistirir=True),
+             degistirir=True, onizleme=xlsx_olustur_onizleme),
     ]

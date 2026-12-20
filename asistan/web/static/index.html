@@ -51,6 +51,8 @@
   .onay .onizleme-baslik { font-weight: 600; margin: 6px 0 4px; }
   .onay ul.onizleme { max-height: 240px; overflow-y: auto; margin: 0 0 8px; padding: 6px 6px 6px 22px;
     background: var(--panel); border-radius: 8px; font-size: 13px; word-break: break-all; }
+  .onay details.teknik { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+  .onay details.teknik pre { white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow-y: auto; }
   .onay .butonlar { display: flex; gap: 8px; }
   footer { background: var(--panel); border-top: 1px solid var(--line); padding: 10px 16px; }
   #form { max-width: 820px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
@@ -124,10 +126,10 @@ function aracGoster(a) {
   isaret.className = a.basarili ? "ok" : "err";
   isaret.textContent = a.basarili ? "✓ " : "✗ ";
   s.appendChild(isaret);
-  s.appendChild(document.createTextNode("Araç: " + a.ad));
+  s.appendChild(document.createTextNode("Araç: " + (a.etiket || a.ad)));
   d.appendChild(s);
   const pre = document.createElement("pre");
-  pre.textContent = "Argümanlar: " + JSON.stringify(a.argumanlar, null, 2) +
+  pre.textContent = "Araç adı: " + a.ad + "\nArgümanlar: " + JSON.stringify(a.argumanlar, null, 2) +
     (a.basarili ? "\nSonuç: " + (a.ozet || "") : "\nHata: " + (a.hata || ""));
   d.appendChild(pre);
   akis.appendChild(d);
@@ -137,16 +139,15 @@ function onayGoster(onay) {
   const kutu = document.createElement("div");
   kutu.className = "onay";
   const h = document.createElement("h3");
-  h.textContent = "Onayınız gerekiyor: " + onay.arac;
+  h.textContent = "Onayınız gerekiyor: " + (onay.arac_etiketi || onay.arac);
   kutu.appendChild(h);
-  const p = document.createElement("div");
-  p.textContent = onay.aciklama;
-  kutu.appendChild(p);
   const t = document.createElement("table");
-  for (const [k, v] of Object.entries(onay.argumanlar || {})) {
+  const satirlar = onay.argumanlar_gosterim ||
+    Object.entries(onay.argumanlar || {}).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]);
+  for (const [k, v] of satirlar) {
     const tr = document.createElement("tr");
     const a = document.createElement("td"); a.textContent = k;
-    const b = document.createElement("td"); b.textContent = typeof v === "string" ? v : JSON.stringify(v);
+    const b = document.createElement("td"); b.textContent = v;
     tr.appendChild(a); tr.appendChild(b); t.appendChild(tr);
   }
   kutu.appendChild(t);
@@ -163,11 +164,19 @@ function onayGoster(onay) {
         const li = document.createElement("li"); li.textContent = satir; ul.appendChild(li);
       }
       if (o.fazlasi > 0) {
-        const li = document.createElement("li"); li.textContent = "… ve " + o.fazlasi + " dosya daha"; ul.appendChild(li);
+        const li = document.createElement("li"); li.textContent = "… ve " + o.fazlasi + " " + (o.birim || "dosya") + " daha"; ul.appendChild(li);
       }
       kutu.appendChild(ul);
     }
   }
+  // Teknik ayrıntı (ham araç adı, modelin gördüğü açıklama, ham argümanlar): kapalı gelir.
+  const tk = document.createElement("details");
+  tk.className = "teknik";
+  const tks = document.createElement("summary"); tks.textContent = "Teknik ayrıntı";
+  const tkp = document.createElement("pre");
+  tkp.textContent = "Araç: " + onay.arac + "\n" + (onay.aciklama || "") + "\n" + JSON.stringify(onay.argumanlar || {}, null, 2);
+  tk.appendChild(tks); tk.appendChild(tkp);
+  kutu.appendChild(tk);
   const bt = document.createElement("div");
   bt.className = "butonlar";
   const evet = document.createElement("button"); evet.className = "ana"; evet.type = "button"; evet.textContent = "Onayla";

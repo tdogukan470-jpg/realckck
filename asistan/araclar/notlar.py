@@ -390,8 +390,8 @@ def _markdown(satirlar: list[sqlite3.Row], bas: date, bit: date) -> str:
     return "\n".join(satir) + "\n"
 
 
-def notlari_disa_aktar(ayarlar: Ayarlar, baslangic: str = "", bitis: str = "", hedef_klasor: str = "") -> dict:
-    """Tarih aralığındaki notları tek bir Markdown (.md) dosyasına yazar. Varsayılan: bu ay."""
+def _disa_aktar_plani(ayarlar: Ayarlar, baslangic: str, bitis: str, hedef_klasor: str):
+    """Tarih aralığı ve yazılacak dosya (hiçbir şeye dokunmaz; önizleme de kullanır)."""
     bugun = _simdi().date()
     bas = tarih_coz(baslangic) if baslangic else bugun.replace(day=1)
     bit = tarih_coz(bitis) if bitis else bugun
@@ -403,8 +403,29 @@ def notlari_disa_aktar(ayarlar: Ayarlar, baslangic: str = "", bitis: str = "", h
             raise NotADirectoryError(f"Bu bir klasör değil: {klasor}")
     else:
         klasor = ayarlar.veri_dizini / "disa_aktarim"
+    return bas, bit, klasor, klasor / f"notlar_{bas.isoformat()}_{bit.isoformat()}.md"
+
+
+def notlari_disa_aktar_onizleme(ayarlar: Ayarlar, argumanlar: dict) -> dict:
+    """Onay kutusu için: hangi dosya yazılacak, kaç not, var olan dosyanın yedeği alınacak mı."""
+    bas, bit, _, dosya = _disa_aktar_plani(
+        ayarlar, argumanlar.get("baslangic", ""), argumanlar.get("bitis", ""), argumanlar.get("hedef_klasor", ""))
+    # Veritabanı yoksa oluşturmamak için önce bakılır (önizleme hiçbir şey yaratmaz).
+    adet = len(_notlar_aralik(ayarlar, bas, bit)) if db_yolu(ayarlar).is_file() else 0
+    if dosya.exists():
+        baslik = f"{dosya.name} zaten var: eski hâli yedeklenip ({ayarlar.yedek_dizini}) üzerine yazılacak."
+    else:
+        baslik = f"Yeni dosya oluşturulacak: {dosya}"
+    return {"baslik": baslik, "fazlasi": 0,
+            "satirlar": [f"Kaydedilecek yer: {dosya}",
+                         f"Tarih aralığı: {bas.strftime('%d.%m.%Y')} – {bit.strftime('%d.%m.%Y')}",
+                         f"{adet} not yazılacak (arşivdekiler hariç)"]}
+
+
+def notlari_disa_aktar(ayarlar: Ayarlar, baslangic: str = "", bitis: str = "", hedef_klasor: str = "") -> dict:
+    """Tarih aralığındaki notları tek bir Markdown (.md) dosyasına yazar. Varsayılan: bu ay."""
+    bas, bit, klasor, dosya = _disa_aktar_plani(ayarlar, baslangic, bitis, hedef_klasor)
     klasor.mkdir(parents=True, exist_ok=True)
-    dosya = klasor / f"notlar_{bas.isoformat()}_{bit.isoformat()}.md"
     yedek = yedekle(dosya, ayarlar)  # üzerine yazmadan önce yedek
     satirlar = _notlar_aralik(ayarlar, bas, bit)
     # utf-8-sig: eski Windows Not Defteri de Türkçe karakterleri doğru göstersin.
@@ -464,5 +485,5 @@ def not_araclari() -> list[Arac]:
              notlari_disa_aktar,
              _sema({"baslangic": _TARIH, "bitis": _TARIH,
                     "hedef_klasor": {"type": "string"}}, []),
-             degistirir=True),
+             degistirir=True, onizleme=notlari_disa_aktar_onizleme),
     ]

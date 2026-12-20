@@ -42,6 +42,7 @@ from pydantic import BaseModel, Field
 from ..ajan import Ajan, AjanSonucu, BekleyenOnay
 from ..baglam import AZAMI_GECMIS_MESAJ, gecmisi_sigdir
 from ..araclar import AracKaydi, tum_araclar
+from ..araclar.etiketler import arac_etiketi, argumanlari_etiketle
 from ..config import Ayarlar
 from ..guvenlik import IzinHatasi, guvenli_yol
 from ..islem_log import islem_kaydet
@@ -153,6 +154,7 @@ class AsistanSunucu:
         araclar = [
             {
                 "ad": k.ad,
+                "etiket": arac_etiketi(k.ad),
                 "argumanlar": k.argumanlar,
                 "basarili": k.basarili,
                 "hata": k.hata,
@@ -169,8 +171,11 @@ class AsistanSunucu:
             onay = {
                 "onay_id": s.onay_id,
                 "arac": b.cagri.ad,
+                "arac_etiketi": arac_etiketi(b.cagri.ad),
                 "aciklama": b.arac.aciklama,
                 "argumanlar": argumanlar,
+                # Kutuda gösterilen: Türkçe parametre adı + okunur değer (ham argümanlar yukarıda).
+                "argumanlar_gosterim": argumanlari_etiketle(b.cagri.ad, argumanlar),
                 "onizleme": self._onizleme(b.arac, argumanlar),
             }
         else:
@@ -330,7 +335,7 @@ def uygulama_olustur(ayarlar: Ayarlar, llm, kayit: AracKaydi | None = None) -> F
             "izinli_klasorler": [str(k) for k in ayarlar.izinli_klasorler],
             "yukleme_klasoru": str(ayarlar.yukleme_klasoru),
             "araclar": [
-                {"ad": ad, "onay_ister": sunucu.kayit.al(ad).degistirir and ad not in onaysiz}
+                {"ad": ad, "etiket": arac_etiketi(ad), "onay_ister": sunucu.kayit.al(ad).degistirir and ad not in onaysiz}
                 for ad in sunucu.kayit.adlar()
             ],
         }
