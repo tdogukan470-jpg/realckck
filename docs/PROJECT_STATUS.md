@@ -146,7 +146,18 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Yeni önizlemeler: `docx_olustur` (yazılacak yol, paragraf/tablo sayısı, bölüm başlıkları), `xlsx_olustur` (sayfa başına satır/sütun/formül sayısı, toplam satırı, başlıklar), `notlari_disa_aktar` (dosya, tarih aralığı, kaç not). Hepsi "yeni dosya / zaten var: ezilmeyecek, X_1 adıyla / yedeklenip üzerine yazılacak" der. Tahmin edilen ad gerçek kaydetmeyle aynı fonksiyondan (`_bos_ad`) gelir. Doğrulama araçla ortak (`_docx_hazirla`, `_xlsx_hazirla`, `_disa_aktar_plani`): önizlemede çıkan hata onaylanınca da çıkar. Önizleme hiçbir şey yaratmaz (not veritabanı yoksa açmaz, klasör açmaz).
 - Onaysız varsayılan not araçları (`not_ekle`, `not_guncelle`, `not_arsivle`) için önizleme yok (bilinçli; onay sorulmuyor).
 
-## Durum (2026-12-20 sonu)
+## Sohbet kaydı kararları (2026-12-21)
+- `asistan/sohbet_kayit.py`, klasör `D:\Asistan\veri\sohbetler\` (kok_dizin içinde → dosya araçlarına/modele kapalı).
+- Her sohbet iki dosya: `<id>.jsonl` ekrandaki akış (kullanıcı, asistan, araç, onay isteği/kararı, sistem notu) — **sadece ekleme**, asla yeniden yazılmaz, yarım kalan son satır okurken atlanır; `<id>.baglam.json` modele gidecek (zaten kırpılmış, türetilmiş) geçmiş — geçici dosyaya yazılıp `os.replace` ile değiştirilir (Windows'ta kilit için 5 deneme). Böylece "silme yok / üzerine yazmadan yedek" kuralı kullanıcının yazdığı hiçbir şeyi kaybettirmez; değiştirilen tek dosya türetilmiş durum.
+- Sohbet kimliği 32 haneli küçük onaltılık olmalı (yol kaçışı yok). Boş "Yeni sohbet" dosya oluşturmaz (ilk mesajda oluşur).
+- Bellekte en fazla 50 sohbet; bellekten düşen ya da sunucu yeniden başladıktan sonra istenen sohbet diskten yüklenir. `baglam.json`'dan sadece user/assistant/tool mesajları alınır (dosyaya sokulmuş sistem mesajı modele gitmez).
+- Onay: sayfa yenilenirse bekleyen onay kutusu (aynı onay_id) yeniden gösterilir. Sunucu onay beklerken kapanırsa işlem YAPILMAZ: eski onay_id 409 verir, akışa bir kez not düşülür, modele cevapsız araç çağrısı için "yapılmadı" sonucu eklenir (`yarim_cagrilari_kapat`).
+- Yeni uçlar `POST /api/sohbetler`, `/api/sohbet_ac`, `/api/arsivle` — okuma uçları da POST + oturum anahtarı (başka site sohbet içeriğini okuyamaz).
+- Arşivleme silmez: iki dosya `arsiv\`'e ezmeden (`_1`) taşınır, işlem loguna yazılır, bekleyen onay iptal edilir. Arşivden geri getirme arayüzde yok (dosyayı elle geri taşımak yeterli).
+- Tarayıcıda sadece son açık sohbetin kimliği `localStorage`'da (try/catch; yoksa en yeni sohbet açılır). Sayfaya son 300 akış öğesi gönderilir, fazlası dosyada durur.
+- Disk hatası (dolu disk, kilit) sohbeti bozmaz: cevap yine döner, `web:sohbet_kayit_hatasi` loglanır.
+
+## Durum (2026-12-21 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -174,4 +185,6 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 | `silinecekten_geri_al` + `dosya_tasi`/`dosya_sil_istegi` önizlemeleri | Yazıldı | pytest 15 yeni test (şimdiki/asıl yolla geri alma, ezmeme, aynı yerden iki silme, geri al→yeniden sil, klasör ve klasör içinden tek dosya, bulunamayınca liste, izin dışı, bozulmuş kayıt dışarı taşıyamaz, bozuk satır, `_silinecek` listesinde asıl yerler, önizlemeler dokunmaz, web onay/red, iki ayrı izinli kök); bulutta gerçek uvicorn + Chromium ile onay kutusu görüldü ve onaylandı (konsol hatası yok). **Windows PC'de ve gerçek modelle test edilmedi** (modelin "geri al" isteğinde bu aracı seçtiği ölçülmedi) |
 | Türkçe onay kutusu (`etiketler.py`) + `docx_olustur`/`xlsx_olustur`/`notlari_disa_aktar` önizlemeleri | Yazıldı | pytest 15 yeni test (her araç/parametre etiketli, önizleme dosya sistemine dokunmuyor, tahmin edilen `_1` adı gerçek kayıtla aynı, hatalar araçla aynı, web yanıtı); bulutta gerçek uvicorn + Chromium ile onay kutusu görüldü ve onaylandı. **Windows PC'de ve gerçek modelle test edilmedi** |
 
-Toplam: 615 pytest testi geçiyor + 1 bilinçli xfail (25 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+| Sohbet kaydı (`asistan/sohbet_kayit.py`, web uçları, "Sohbetler" listesi) | Yazıldı | pytest 25 yeni test (`tests/test_sohbet_kayit.py`: sadece ekleme, Türkçe UTF-8, yarım satır, atomik bağlam, bozuk/sokulmuş bağlam, yarım araç çağrısı kapatma, sıralı liste, arşiv ezmez, klasör dosya araçlarına kapalı; web: yeniden başlatma sonrası devam ve modele giden geçmiş, araç/onay akışı, yenilemede onay kutusu, onay beklerken yeniden başlatma → işlem yapılmaz, bellekten düşen sohbet, boş sohbet dosya açmaz, arşiv + bekleyen onay, geçersiz kimlik, anahtarsız okuma 403, disk hatası, model hatası); bulutta gerçek uvicorn + Chromium: yenileme ve sunucu yeniden başlatma sonrası akış aynı geldi, liste/arşiv çalıştı, dar ekranda düzgün, konsol hatası yok. **Windows PC'de ve gerçek modelle test edilmedi** |
+
+Toplam: 640 pytest testi geçiyor + 1 bilinçli xfail (25 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

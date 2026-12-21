@@ -6,6 +6,9 @@ Uç noktalar (hepsi JSON; POST'lar oturum anahtarı ister):
   POST /api/sohbet    -> {sohbet_id?, mesaj}           -> cevap / onay isteği
   POST /api/onay      -> {sohbet_id, onay_id, onay}    -> cevap / sıradaki onay isteği
   POST /api/yeni      -> yeni sohbet
+  POST /api/sohbetler -> kayıtlı (arşivlenmemiş) sohbetlerin listesi, en yeni önce
+  POST /api/sohbet_ac -> {sohbet_id} -> ekrandaki akış (son 300 öğe) + hâlâ bekleyen onay
+  POST /api/arsivle   -> {sohbet_id} -> sohbet dosyaları veri\\sohbetler\\arsiv\\'e taşınır (silme yok)
   POST /api/yukle     -> dosya (multipart) -> izinli yükleme klasörüne kopyalanır, tam yolu döner
 
 Güvenlik (değiştirilemez kurallar + tarayıcıya özgü saldırılar):
@@ -18,6 +21,8 @@ Güvenlik (değiştirilemez kurallar + tarayıcıya özgü saldırılar):
 - Sayfa çerçeve içine alınamaz (X-Frame-Options/CSP frame-ancestors) -> onay butonuna tıklatma hilesi yok.
 - Model cevapları sayfada HTML olarak değil düz metin olarak gösterilir (dosya içeriğinden gelen
   zararlı HTML çalışmaz).
+- Sohbetler D:\\Asistan\\veri\\sohbetler\\ altına yazılır (bkz. asistan/sohbet_kayit.py); okuma uçları
+  da POST + oturum anahtarı ister, sohbet kimliği 32 haneli onaltılık olmalı (yol kaçışı yok).
 - Dosya yükleme: ad temizlenir, sadece izinli yükleme klasörüne, ezmeden (_1), en fazla 50 MB.
 
 Gerçek modelle PC'de test EDİLMEDİ; testler MockLLM + TestClient ile.
@@ -46,6 +51,7 @@ from ..araclar.etiketler import arac_etiketi, argumanlari_etiketle
 from ..config import Ayarlar
 from ..guvenlik import IzinHatasi, guvenli_yol
 from ..islem_log import islem_kaydet
+from ..sohbet_kayit import AZAMI_GORUNUM, SohbetDeposu, kimlik_gecerli_mi, yeni_kimlik
 
 STATIK = Path(__file__).parent / "static"
 AZAMI_YUKLEME = 50 * 1024 * 1024
@@ -63,6 +69,10 @@ class SohbetIstegi(BaseModel):
     sohbet_id: str | None = None
 
 
+class SohbetKimligi(BaseModel):
+    sohbet_id: str = Field(min_length=1, max_length=64)
+
+
 class OnayIstegi(BaseModel):
     sohbet_id: str
     onay_id: str
@@ -75,6 +85,7 @@ class Sohbet:
     gecmis: list[dict] = field(default_factory=list)  # sistem mesajı hariç
     bekleyen: BekleyenOnay | None = None
     onay_id: str | None = None
+    onay_yaniti: dict | None = None  # sayfa yenilenirse onay kutusu yeniden gösterilsin
 
 
 def dosya_adi_temizle(ad: str) -> str:
@@ -138,16 +149,45 @@ class AsistanSunucu:
         self.sohbetler: dict[str, Sohbet] = {}
         self.kilit = threading.Lock()
         self.anahtar = secrets.token_urlsafe(32)
+        self.depo = SohbetDeposu(ayarlar.veri_dizini)
 
     # --- sohbet durumu ---
     def sohbet_al(self, sohbet_id: str | None) -> Sohbet:
         if sohbet_id and sohbet_id in self.sohbetler:
-            return self.sohbetler[sohbet_id]
-        s = Sohbet(id=uuid.uuid4().hex)
+            s = self.sohbetler.pop(sohbet_id)  # en son kullanılan sona geçsin
+            self.sohbetler[sohbet_id] = s
+            return s
+        if kimlik_gecerli_mi(sohbet_id) and self.depo.var_mi(sohbet_id):
+            # Bellekte yok (sunucu yeniden başladı ya da 50'den eskiydi): diskten yükle.
+            s = Sohbet(id=sohbet_id, gecmis=self.depo.baglam_oku(sohbet_id))
+        else:
+            s = Sohbet(id=yeni_kimlik())
         self.sohbetler[s.id] = s
         while len(self.sohbetler) > AZAMI_SOHBET:  # en eskisini unut (dict ekleme sırasını korur)
             self.sohbetler.pop(next(iter(self.sohbetler)))
         return s
+
+    def _kaydet(self, s: Sohbet, ogeler: list[dict]) -> None:
+        """Akışa ekle + model geçmişini yaz. Disk hatası sohbeti bozmasın: loglanır, devam edilir."""
+        try:
+            self.depo.akisa_ekle(s.id, ogeler)
+            self.depo.baglam_kaydet(s.id, s.gecmis)
+        except OSError as e:
+            islem_kaydet(self.ayarlar, "web:sohbet_kayit_hatasi", basarili=False, sohbet_id=s.id,
+                         hata=f"{type(e).__name__}: {e}")
+
+    @staticmethod
+    def _akis_ogeleri(yanit: dict) -> list[dict]:
+        ogeler: list[dict] = [{"tur": "arac", **a} for a in yanit["araclar"]]
+        if yanit["onay"] is not None:
+            o = yanit["onay"]
+            ogeler.append({
+                "tur": "onay_istegi", "arac": o["arac"], "arac_etiketi": o["arac_etiketi"],
+                "onizleme": (o.get("onizleme") or {}).get("baslik"),
+            })
+        else:
+            ogeler.append({"tur": "asistan", "metin": yanit["cevap"], "durum": yanit["durum"]})
+        return ogeler
 
     def _yanit(self, s: Sohbet, sonuc: AjanSonucu, onceki_kayit_sayisi: int) -> dict:
         s.gecmis = gecmisi_kirp(sonuc.mesajlar)
@@ -181,6 +221,7 @@ class AsistanSunucu:
         else:
             s.bekleyen = None
             s.onay_id = None
+        s.onay_yaniti = onay
         return {
             "sohbet_id": s.id,
             "cevap": sonuc.cevap,
@@ -203,6 +244,7 @@ class AsistanSunucu:
         islem_kaydet(self.ayarlar, "web:model_hatasi", basarili=False, hata=f"{type(e).__name__}: {e}")
         s.bekleyen = None
         s.onay_id = None
+        s.onay_yaniti = None
         return {
             "sohbet_id": s.id,
             "cevap": f"Modele ulaşılamadı: {e}",
@@ -214,17 +256,25 @@ class AsistanSunucu:
     def mesaj_isle(self, istek: SohbetIstegi) -> dict:
         with self.kilit:
             s = self.sohbet_al(istek.sohbet_id)
+            ogeler: list[dict] = []
             gecmis = s.gecmis
             if s.bekleyen is not None:
                 # Onay verilmeden yeni mesaj: bekleyen işlem yapılmadı olarak kapanır.
                 gecmis = gecmisi_kirp(self.ajan.iptal_et(s.bekleyen))
+                s.gecmis = gecmis
+                ogeler.append({"tur": "sistem", "metin": "Bekleyen işlem onaylanmadan yeni mesaj yazıldı; işlem yapılmadı."})
                 s.bekleyen = None
                 s.onay_id = None
+                s.onay_yaniti = None
+            ogeler.append({"tur": "kullanici", "metin": istek.mesaj})
             try:
                 sonuc = self.ajan.calistir(istek.mesaj, gecmis)
             except Exception as e:  # Ollama kapalı vb.: sunucu çökmesin, Türkçe mesaj dönsün
-                return self._llm_hatasi(s, e)
-            return self._yanit(s, sonuc, 0)
+                yanit = self._llm_hatasi(s, e)
+            else:
+                yanit = self._yanit(s, sonuc, 0)
+            self._kaydet(s, ogeler + self._akis_ogeleri(yanit))
+            return yanit
 
     def onay_isle(self, istek: OnayIstegi) -> dict:
         with self.kilit:
@@ -234,16 +284,72 @@ class AsistanSunucu:
             bekleyen = s.bekleyen
             s.bekleyen = None
             s.onay_id = None
+            s.onay_yaniti = None
             onceki = len(bekleyen.durum.kayitlar)
             islem_kaydet(
                 self.ayarlar, "web:onay", basarili=True, arac=bekleyen.cagri.ad,
                 onaylandi=istek.onay, argumanlar=bekleyen.cagri.argumanlar,
             )
+            ogeler = [{"tur": "onay_karari", "arac": bekleyen.cagri.ad,
+                       "arac_etiketi": arac_etiketi(bekleyen.cagri.ad), "onaylandi": istek.onay}]
             try:
                 sonuc = self.ajan.devam_et(bekleyen, istek.onay)
             except Exception as e:
-                return self._llm_hatasi(s, e)
-            return self._yanit(s, sonuc, onceki)
+                yanit = self._llm_hatasi(s, e)
+            else:
+                yanit = self._yanit(s, sonuc, onceki)
+            self._kaydet(s, ogeler + self._akis_ogeleri(yanit))
+            return yanit
+
+    # --- kayıtlı sohbetler ---
+    def sohbet_ac(self, sohbet_id: str) -> dict:
+        """Sayfa yenilenince / listeden seçilince: ekrandaki akış + hâlâ geçerli onay kutusu."""
+        with self.kilit:
+            if not kimlik_gecerli_mi(sohbet_id):
+                raise HTTPException(400, "Geçersiz sohbet kimliği.")
+            bellekte = sohbet_id in self.sohbetler
+            if not bellekte and not self.depo.var_mi(sohbet_id):
+                raise HTTPException(404, "Sohbet bulunamadı (arşivlenmiş olabilir).")
+            s = self.sohbet_al(sohbet_id)
+            akis = self.depo.akisi_oku(sohbet_id)
+            onay = s.onay_yaniti if s.bekleyen is not None else None
+            if onay is None and akis and akis[-1].get("tur") == "onay_istegi":
+                # Onay beklerken sunucu kapandı: işlem yapılmadı, akışa not düşülür.
+                not_ = {"tur": "sistem", "metin": "Onay beklenirken asistan yeniden başlatıldı; bu işlem yapılmadı."}
+                try:
+                    self.depo.akisa_ekle(sohbet_id, [not_])
+                except OSError:
+                    pass
+                akis.append(not_)
+            return {
+                "sohbet_id": s.id,
+                "akis": akis[-AZAMI_GORUNUM:],
+                "gizlenen": max(0, len(akis) - AZAMI_GORUNUM),
+                "onay": onay,
+            }
+
+    def sohbet_listesi(self) -> dict:
+        with self.kilit:
+            return {"sohbetler": self.depo.listele()}
+
+    def arsivle(self, sohbet_id: str) -> dict:
+        with self.kilit:
+            if not kimlik_gecerli_mi(sohbet_id) or not self.depo.var_mi(sohbet_id):
+                raise HTTPException(404, "Sohbet bulunamadı.")
+            s = self.sohbetler.pop(sohbet_id, None)
+            if s is not None and s.bekleyen is not None:
+                self.ajan.iptal_et(s.bekleyen)  # bekleyen işlem yapılmaz
+            try:
+                tasinan = self.depo.arsivle(sohbet_id)
+            except OSError as e:
+                if s is not None:
+                    self.sohbetler[sohbet_id] = s
+                islem_kaydet(self.ayarlar, "web:sohbet_arsivle", basarili=False, sohbet_id=sohbet_id,
+                             hata=f"{type(e).__name__}: {e}")
+                raise HTTPException(500, f"Sohbet arşivlenemedi: {e}") from e
+            islem_kaydet(self.ayarlar, "web:sohbet_arsivle", basarili=True, sohbet_id=sohbet_id,
+                         hedef=[str(p) for p in tasinan])
+            return {"arsivlendi": True, "sohbet_id": sohbet_id}
 
     def dosya_kaydet(self, ad: str, okuyucu) -> Path:
         """Yüklenen dosyayı önce asistanın kendi geçici klasörüne yazar, tamamlanınca izinli
@@ -352,6 +458,18 @@ def uygulama_olustur(ayarlar: Ayarlar, llm, kayit: AracKaydi | None = None) -> F
     def yeni():
         with sunucu.kilit:
             return {"sohbet_id": sunucu.sohbet_al(None).id}
+
+    @app.post("/api/sohbetler")
+    def sohbetler():
+        return sunucu.sohbet_listesi()
+
+    @app.post("/api/sohbet_ac")
+    def sohbet_ac(istek: SohbetKimligi):
+        return sunucu.sohbet_ac(istek.sohbet_id)
+
+    @app.post("/api/arsivle")
+    def arsivle(istek: SohbetKimligi):
+        return sunucu.arsivle(istek.sohbet_id)
 
     @app.post("/api/yukle")
     def yukle(dosya: UploadFile = File(...)):
