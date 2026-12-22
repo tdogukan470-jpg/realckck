@@ -39,6 +39,8 @@ ARAC_ETIKETLERI: dict[str, str] = {
     "geometri": "Geometri hesabı",
     "yuzde_hesapla": "Yüzde hesabı",
     "tarih_hesapla": "Tarih hesabı",
+    "hafizaya_yaz": "Hafızaya yazma",
+    "hafizadan_unut": "Hafızadan unutturma",
 }
 
 # Bütün araçlarda aynı anlamdaki parametreler.
@@ -92,6 +94,7 @@ _ORTAK: dict[str, str] = {
     "birim": "Birim",
     "islem": "İşlem",
     "gun": "Gün",
+    "numara": "Bilgi numarası",
 }
 
 # Aynı adın o araçta farklı anlamı varsa.
@@ -108,6 +111,7 @@ _ARACA_OZEL: dict[str, dict[str, str]] = {
     "xlsx_olustur": {"yol": "Kaydedilecek dosya"},
     "xlsx_analiz": {"yol": "Excel dosyası"},
     "docx_ozetle": {"yol": "Word dosyası"},
+    "hafizaya_yaz": {"metin": "Hatırlanacak bilgi"},
     "birim_cevir": {"kaynak": "Hangi birimden", "hedef": "Hangi birime"},
 }
 

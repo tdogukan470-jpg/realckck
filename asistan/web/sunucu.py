@@ -9,6 +9,10 @@ Uç noktalar (hepsi JSON; POST'lar oturum anahtarı ister):
   POST /api/sohbetler -> kayıtlı (arşivlenmemiş) sohbetlerin listesi, en yeni önce
   POST /api/sohbet_ac -> {sohbet_id} -> ekrandaki akış (son 300 öğe) + hâlâ bekleyen onay
   POST /api/arsivle   -> {sohbet_id} -> sohbet dosyaları veri\\sohbetler\\arsiv\\'e taşınır (silme yok)
+  POST /api/hafiza    -> kalıcı hafıza: etkin bilgiler + arşiv (veri\\hafiza\\hafiza.jsonl)
+  POST /api/hafiza_ekle    -> {metin}  -> kullanıcının kendi eklediği bilgi (tıklama = onay)
+  POST /api/hafiza_unut    -> {numara} -> arşivle (silme yok)
+  POST /api/hafiza_geri_al -> {numara} -> arşivden geri getir
   POST /api/yukle     -> dosya (multipart) -> izinli yükleme klasörüne kopyalanır, tam yolu döner
 
 Güvenlik (değiştirilemez kurallar + tarayıcıya özgü saldırılar):
@@ -47,6 +51,8 @@ from pydantic import BaseModel, Field
 from ..ajan import Ajan, AjanSonucu, BekleyenOnay
 from ..baglam import AZAMI_GECMIS_MESAJ, gecmisi_sigdir
 from ..araclar import AracKaydi, tum_araclar
+from ..araclar.hafiza import bilgi_ekle, bilgi_geri_al, bilgi_unut, bilgiler, hafiza_baglami
+from ..araclar.kayit import ArgumanHatasi
 from ..araclar.etiketler import arac_etiketi, argumanlari_etiketle
 from ..config import Ayarlar
 from ..guvenlik import IzinHatasi, guvenli_yol
@@ -71,6 +77,14 @@ class SohbetIstegi(BaseModel):
 
 class SohbetKimligi(BaseModel):
     sohbet_id: str = Field(min_length=1, max_length=64)
+
+
+class HafizaMetni(BaseModel):
+    metin: str = Field(min_length=1, max_length=2000)
+
+
+class HafizaNumarasi(BaseModel):
+    numara: int
 
 
 class OnayIstegi(BaseModel):
@@ -145,6 +159,7 @@ class AsistanSunucu:
         self.ajan = Ajan(
             llm, self.kayit, ayarlar,
             onay_gerekli=lambda arac: arac.degistirir and arac.ad not in onaysiz,
+            ek_sistem=lambda: hafiza_baglami(ayarlar),
         )
         self.sohbetler: dict[str, Sohbet] = {}
         self.kilit = threading.Lock()
@@ -351,6 +366,26 @@ class AsistanSunucu:
                          hedef=[str(p) for p in tasinan])
             return {"arsivlendi": True, "sohbet_id": sohbet_id}
 
+    # --- kalıcı hafıza (arayüzdeki Hafıza paneli) ---
+    def hafiza_listesi(self) -> dict:
+        with self.kilit:
+            tumu = bilgiler(self.ayarlar)
+            return {
+                "etkin": [b for b in tumu if not b["arsiv"]],
+                "arsiv": [b for b in tumu if b["arsiv"]][-50:],
+                "baglam_ornegi_karakter": len(hafiza_baglami(self.ayarlar)),
+            }
+
+    def hafiza_islem(self, islem, *argumanlar) -> dict:
+        with self.kilit:
+            try:
+                return islem(self.ayarlar, *argumanlar, kaynak="arayuz")
+            except ArgumanHatasi as e:
+                raise HTTPException(400, str(e)) from e
+            except OSError as e:
+                islem_kaydet(self.ayarlar, "hafiza:yazma_hatasi", basarili=False, hata=f"{type(e).__name__}: {e}")
+                raise HTTPException(500, f"Hafıza dosyasına yazılamadı: {e}") from e
+
     def dosya_kaydet(self, ad: str, okuyucu) -> Path:
         """Yüklenen dosyayı önce asistanın kendi geçici klasörüne yazar, tamamlanınca izinli
         yükleme klasörüne ezmeden taşır. Yarım kalan yükleme kullanıcının klasörüne düşmez;
@@ -470,6 +505,22 @@ def uygulama_olustur(ayarlar: Ayarlar, llm, kayit: AracKaydi | None = None) -> F
     @app.post("/api/arsivle")
     def arsivle(istek: SohbetKimligi):
         return sunucu.arsivle(istek.sohbet_id)
+
+    @app.post("/api/hafiza")
+    def hafiza():
+        return sunucu.hafiza_listesi()
+
+    @app.post("/api/hafiza_ekle")
+    def hafiza_ekle(istek: HafizaMetni):
+        return sunucu.hafiza_islem(bilgi_ekle, istek.metin)
+
+    @app.post("/api/hafiza_unut")
+    def hafiza_unut(istek: HafizaNumarasi):
+        return sunucu.hafiza_islem(bilgi_unut, istek.numara)
+
+    @app.post("/api/hafiza_geri_al")
+    def hafiza_geri_al(istek: HafizaNumarasi):
+        return sunucu.hafiza_islem(bilgi_geri_al, istek.numara)
 
     @app.post("/api/yukle")
     def yukle(dosya: UploadFile = File(...)):

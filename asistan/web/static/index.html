@@ -22,6 +22,7 @@
   header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--panel);
            border-bottom: 1px solid var(--line); }
   header h1 { font-size: 17px; margin: 0; }
+  header button { white-space: nowrap; }
   #durum { color: var(--muted); font-size: 13px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #durum.hata { color: var(--err); }
   button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text);
@@ -63,11 +64,21 @@
   #birak { position: fixed; inset: 0; background: rgba(47,111,223,.15); border: 3px dashed var(--accent);
            display: none; align-items: center; justify-content: center; font-size: 20px; pointer-events: none; }
   body.surukleniyor #birak { display: flex; }
-  #liste { display: none; position: fixed; top: 52px; right: 12px; width: min(380px, calc(100vw - 24px));
+  #liste, #hafizaKutusu { display: none; position: fixed; top: 52px; right: 12px; width: min(380px, calc(100vw - 24px));
            max-height: calc(100vh - 140px); overflow-y: auto; background: var(--panel); border: 1px solid var(--line);
            border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 8px; z-index: 10; }
-  #liste.acik { display: block; }
-  #liste .bos { color: var(--muted); font-size: 13px; padding: 8px; }
+  #liste.acik, #hafizaKutusu.acik { display: block; }
+  #hafizaKutusu p { margin: 4px 6px 8px; color: var(--muted); font-size: 12px; }
+  #hafizaKutusu h2 { font-size: 13px; margin: 10px 6px 4px; color: var(--muted); }
+  #hafizaForm { display: flex; gap: 6px; margin: 0 0 8px; }
+  #hafizaForm input { flex: 1; min-width: 0; font: inherit; padding: 6px 8px; border: 1px solid var(--line);
+                      border-radius: 8px; background: var(--bg); color: var(--text); }
+  .hafiza-satir { display: flex; gap: 6px; align-items: flex-start; padding: 6px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .hafiza-satir span { flex: 1; word-break: break-word; }
+  .hafiza-satir b { color: var(--muted); font-weight: normal; margin-right: 4px; }
+  .hafiza-satir.arsivde span { color: var(--muted); text-decoration: line-through; }
+  .hafiza-satir button { font-size: 12px; padding: 4px 8px; color: var(--muted); }
+  #liste .bos, #hafizaKutusu .bos { color: var(--muted); font-size: 13px; padding: 8px; }
   .sohbet-satir { display: flex; gap: 6px; align-items: stretch; margin-bottom: 4px; }
   .sohbet-satir .ac { flex: 1; text-align: left; border-color: transparent; min-width: 0; }
   .sohbet-satir .ac.secili { border-color: var(--accent); }
@@ -82,10 +93,16 @@
 <header>
   <h1>Asistan</h1>
   <div id="durum">Bağlanıyor…</div>
+  <button id="hafizaBtn" type="button" title="Asistanın sizin hakkınızda hatırladıkları" aria-expanded="false" aria-controls="hafizaKutusu">Hafıza</button>
   <button id="gecmis" type="button" title="Kayıtlı sohbetler" aria-expanded="false" aria-controls="liste">Sohbetler</button>
   <button id="yeni" type="button" title="Yeni sohbet başlat">Yeni sohbet</button>
 </header>
 <div id="liste" role="dialog" aria-label="Kayıtlı sohbetler"></div>
+<div id="hafizaKutusu" role="dialog" aria-label="Hafıza">
+  <p>Asistan bunları her sohbette hatırlar. Sadece siz ekleyebilirsiniz (sohbette "bunu hatırla" deyince onayınız sorulur). Unutulanlar silinmez, arşive gider.</p>
+  <form id="hafizaForm"><input id="hafizaGirdi" maxlength="300" placeholder="Hatırlanacak kısa bilgi…" aria-label="Hatırlanacak bilgi"><button type="submit">Ekle</button></form>
+  <div id="hafizaListe"></div>
+</div>
 <main><div id="akis" aria-live="polite"></div></main>
 <footer>
   <form id="form">
@@ -246,6 +263,7 @@ const listeKutusu = document.getElementById("liste");
 const gecmisBtn = document.getElementById("gecmis");
 function listeyiKapat() { listeKutusu.classList.remove("acik"); gecmisBtn.setAttribute("aria-expanded", "false"); }
 async function listeyiGoster() {
+  if (typeof hafizayiKapat === "function") hafizayiKapat();
   listeKutusu.textContent = "";
   listeKutusu.classList.add("acik"); gecmisBtn.setAttribute("aria-expanded", "true");
   let v;
@@ -281,8 +299,53 @@ async function listeyiGoster() {
   }
 }
 gecmisBtn.addEventListener("click", () => { listeKutusu.classList.contains("acik") ? listeyiKapat() : listeyiGoster(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") listeyiKapat(); });
-document.querySelector("main").addEventListener("click", listeyiKapat);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { listeyiKapat(); hafizayiKapat(); } });
+document.querySelector("main").addEventListener("click", () => { listeyiKapat(); hafizayiKapat(); });
+
+// Kalıcı hafıza paneli (D:\Asistan\veri\hafiza\hafiza.jsonl). Ekle/Unut kullanıcının kendi tıklaması.
+const hafizaKutusu = document.getElementById("hafizaKutusu");
+const hafizaBtn = document.getElementById("hafizaBtn");
+const hafizaListe = document.getElementById("hafizaListe");
+function hafizayiKapat() { hafizaKutusu.classList.remove("acik"); hafizaBtn.setAttribute("aria-expanded", "false"); }
+function hafizaSatiri(b, arsivde) {
+  const satir = document.createElement("div"); satir.className = "hafiza-satir" + (arsivde ? " arsivde" : "");
+  const m = document.createElement("span");
+  const no = document.createElement("b"); no.textContent = "[" + b.no + "]";
+  m.appendChild(no); m.appendChild(document.createTextNode(b.metin));
+  m.title = "Eklenme: " + tarihYaz(b.zaman);
+  const dugme = document.createElement("button"); dugme.type = "button";
+  dugme.textContent = arsivde ? "Geri al" : "Unut";
+  dugme.title = arsivde ? "Tekrar hatırlansın" : "Arşive taşı (silinmez)";
+  dugme.addEventListener("click", async () => {
+    try { await api(arsivde ? "/api/hafiza_geri_al" : "/api/hafiza_unut", { numara: b.no }); hafizayiGoster(); }
+    catch (e) { hafizaHata(e.message); }
+  });
+  satir.appendChild(m); satir.appendChild(dugme);
+  return satir;
+}
+function hafizaHata(metin) { const b = document.createElement("div"); b.className = "bos hatali"; b.textContent = metin; hafizaListe.prepend(b); }
+async function hafizayiGoster() {
+  listeyiKapat();
+  hafizaKutusu.classList.add("acik"); hafizaBtn.setAttribute("aria-expanded", "true");
+  hafizaListe.textContent = "";
+  let v;
+  try { v = await api("/api/hafiza"); } catch (e) { hafizaHata(e.message); return; }
+  if (!v.etkin.length) { const b = document.createElement("div"); b.className = "bos"; b.textContent = "Henüz hatırlanan bir şey yok."; hafizaListe.appendChild(b); }
+  v.etkin.forEach((b) => hafizaListe.appendChild(hafizaSatiri(b, false)));
+  if (v.arsiv.length) {
+    const h = document.createElement("h2"); h.textContent = "Arşiv (sohbetlerde kullanılmaz)"; hafizaListe.appendChild(h);
+    v.arsiv.forEach((b) => hafizaListe.appendChild(hafizaSatiri(b, true)));
+  }
+}
+document.getElementById("hafizaForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const g = document.getElementById("hafizaGirdi");
+  const metin = g.value.trim();
+  if (!metin) return;
+  try { await api("/api/hafiza_ekle", { metin }); g.value = ""; hafizayiGoster(); }
+  catch (err) { hafizaHata(err.message); }
+});
+hafizaBtn.addEventListener("click", () => { hafizaKutusu.classList.contains("acik") ? hafizayiKapat() : hafizayiGoster(); });
 
 function yanitGoster(v) {
   sohbetId = v.sohbet_id; sohbetiHatirla(sohbetId);

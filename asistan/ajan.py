@@ -240,6 +240,7 @@ class Ajan:
         max_adim: int = 8,
         max_hata: int = 3,
         onay_gerekli: Callable[[Arac], bool] | None = None,
+        ek_sistem: Callable[[], str] | None = None,
     ):
         self.llm = llm
         self.kayit = kayit
@@ -249,6 +250,9 @@ class Ajan:
         self.max_hata = max_hata
         # None: hiçbir araç onay istemez (eski davranış, testler/komut satırı için).
         self.onay_gerekli = onay_gerekli
+        # Her yeni kullanıcı mesajında sistem mesajına eklenecek metin (örn. kalıcı hafıza).
+        # Hata verirse sohbet durmaz, sadece eklenmez.
+        self.ek_sistem = ek_sistem
 
     def arac_calistir(self, cagri: AracCagrisi) -> AracKaydiSatiri:
         arac = self.kayit.al(cagri.ad)
@@ -356,7 +360,16 @@ class Ajan:
         return AjanSonucu(cevap, d.mesajlar, d.kayitlar, self.max_adim, "adim_siniri")
 
     def calistir(self, kullanici_mesaji: str, gecmis: list[dict] | None = None) -> AjanSonucu:
-        mesajlar: list[dict] = [{"role": "system", "content": self.sistem_mesaji}]
+        sistem = self.sistem_mesaji
+        if self.ek_sistem is not None:
+            try:
+                ek = self.ek_sistem()
+            except Exception as e:  # hafıza okunamasa da sohbet sürsün
+                islem_kaydet(self.ayarlar, "ajan:ek_sistem_hatasi", basarili=False, hata=f"{type(e).__name__}: {e}")
+                ek = ""
+            if ek:
+                sistem = sistem + "\n\n" + ek
+        mesajlar: list[dict] = [{"role": "system", "content": sistem}]
         # Geçmiş karakter bütçesine sığdırılır (eski araç sonuçları önce kısalır/çıkar, metin korunur).
         from .baglam import gecmis_butcesi, gecmisi_sigdir  # döngüsel içe aktarma olmasın diye burada
 
