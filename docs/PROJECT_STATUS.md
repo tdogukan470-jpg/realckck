@@ -164,7 +164,16 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Tarayıcıda sadece son açık sohbetin kimliği `localStorage`'da (try/catch; yoksa en yeni sohbet açılır). Sayfaya son 300 akış öğesi gönderilir, fazlası dosyada durur.
 - Disk hatası (dolu disk, kilit) sohbeti bozmaz: cevap yine döner, `web:sohbet_kayit_hatasi` loglanır.
 
-## Durum (2026-12-21 sonu)
+## Akış (stream) kararları (2026-12-23)
+- `OllamaLLM.sohbet(..., akis=fonk)`: `stream: true`, NDJSON satırları okunur; metin parçaları `akis`'a, `tool_calls` ve son satırdaki sayaçlar (`prompt_eval_count` vb.) biriktirilir. Dönen `LLMYaniti` stream=false ile aynı biçimde (geçmişe tam cevap girer). Akışsız çağrı değişmedi.
+- `asistan/llm/akis.py` `AkisSuzgeci`: cevap `<think>` ile başlıyorsa kapanana kadar gösterilmez; `{`, `[`, ```` ``` ````, `<tool_call>` ile başlıyorsa (metin olarak yazılmış araç çağrısı) hiç gösterilmez — son karar yine ajanda (`icerikten_arac_cagrilari`). Düz metin olduğu anlaşılırsa son cevapta zaten görünür.
+- Ajan olayları (sadece `calistir/devam_et(olay=)` süresince): `adim`, `metin`, `arac_basladi`, `arac_bitti`, `ilerleme`. Dinleyici hata verirse iş durmaz. `akis` parametresini almayan eski/sahte modeller çalışmaya devam eder (`akis_destekler`, imzaya bakılır).
+- `belge_ozetle(ilerleme=)`: "rapor.pdf özetleniyor: Bölüm 3/12 (sayfa 9-12)", birleştirme turları, "son özet yazılıyor". `ilerleme` (ve `llm`) model tarafından verilemez: şemada yok → "bilinmeyen parametre". İç özet çağrıları ekrana akmaz.
+- Web: yeni `POST /api/sohbet_akis` ve `/api/onay_akis` (NDJSON, `application/x-ndjson`); aynı güvenlik katmanı (anahtar, Host, Origin). İş ayrı iş parçacığında, olaylar kuyrukla aktarılır; tarayıcı koparsa iş yarıda kalmaz, sohbet yine diske yazılır. Son satır `{"tur":"son","yanit":...}` eski `/api/sohbet` yanıtıyla aynı; geçersiz onay `{"tur":"hata","kod":409}`. Eski JSON uçları duruyor (testler ve yedek).
+- Arayüz: geçici "canlı" kutu (yazılan cevap + "Çalışıyor: Belge özetleme" / "Bölüm 2/3" durum satırı); akış bitince kaldırılır ve kesin yanıt eskisi gibi çizilir (kaydedilenle ekrandaki aynı). Metin yine `textContent`.
+- `config.yaml` `akis_yanit: true` (varsayılan). `false`: modelden parça istenmez, cevap bitince gelir; araç/ilerleme satırları yine görünür. Gerçek Ollama'da araçlı akış sorun çıkarırsa kaçış yolu.
+
+## Durum (2026-12-23 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -196,4 +205,6 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 
 | Uzun süreli hafıza (`asistan/araclar/hafiza.py`, `hafizaya_yaz` + `hafizadan_unut`, `Ajan(ek_sistem=)`, web "Hafıza" paneli) | Yazıldı | pytest 27 yeni test (`tests/test_hafiza.py`: Türkçe UTF-8, tek satıra indirme, tekrar eklememe, geçersiz metin, unut = sadece ekleme + arşiv + geri al, numara tekrar kullanılmaz, yarım satır, 100 sınırı, klasör dosya araçlarına kapalı, modülde silme yok (AST), log bilgi metnini içermez, bağlam bütçesi ve sıralama, okuma hatası sohbeti durdurmaz; web: onay kutusu + önizleme, onaydan önce yazılmaz, red, sonraki sohbette sistem mesajında, unut aracı, panel uçları, anahtarsız 403); bulutta gerçek uvicorn + Chromium: onay → yeni sohbette hafıza modele gitti → panelden ekle/unut → yeni sohbette gitmedi, HTML içeren metin düz metin kaldı, 380 px ekran, konsol hatası yok. **Windows PC'de ve gerçek modelle test edilmedi** (gerçek modelin sadece "hatırla" denince aracı çağırıp çağırmadığı ölçülmedi; her durumda onay kutusu var) |
 
-Toplam: 667 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+| Akış yanıtı (`asistan/llm/akis.py`, `OllamaLLM` stream, ajan olayları, `belge_ozetle` ilerlemesi, `/api/sohbet_akis` + `/api/onay_akis`, canlı balon, `akis_yanit`) | Yazıldı | pytest 30 yeni test (`tests/test_akis.py`: süzgeç — parçalı `<think>`, 5 çeşit metin içi araç çağrısı; Ollama NDJSON httpx.MockTransport ile — parçalar, sayaçlar, tool_calls, hata satırı, 404, bozuk satır, bağlantı yok, akışsız istek hâlâ stream=false; ajan olay sırası ve sonuç akışsızla aynı, dinleyici hatası, eski model, `ilerleme` modele kapalı; 30 sayfa PDF'te parça sayısı kadar "Bölüm X/N", iç çağrılar akmıyor; web: parçalar + son yanıt + diske kayıt, onay akışı, geçersiz onay 409, anahtarsız/başka Origin 403, model hatası sonrası kilit bırakılıyor, ilerleme etiketli, `akis_yanit: false`); bulutta gerçek uvicorn + Chromium: yarım cevap ekranda göründü, "Bölüm 1/3…3/3" ve "son özet yazılıyor" satırları geldi, yenileme sonrası akış aynı, konsol hatası yok; `python -m asistan.web` Ollama yokken akış ucu Türkçe hata verdi. **Gerçek Ollama ile ve Windows PC'de test edilmedi** (araçlı akışta `tool_calls`'ın geldiği parça, sayaç alanları gerçek sunucuda doğrulanmadı) |
+
+Toplam: 697 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

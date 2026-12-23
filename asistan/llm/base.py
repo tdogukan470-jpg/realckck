@@ -7,7 +7,7 @@ Mesaj biçimi Ollama /api/chat ile aynıdır:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 
 @dataclass
@@ -35,4 +35,8 @@ class LLMYaniti:
 
 
 class LLM(Protocol):
-    def sohbet(self, mesajlar: list[dict], araclar: list[dict] | None = None) -> LLMYaniti: ...
+    # akis: verilirse model cevabının metin parçaları geldikçe bu fonksiyona verilir (ekranda canlı
+    # göstermek için). Dönen LLMYaniti yine TAM cevaptır. Eski/sahte modeller bu parametreyi
+    # almayabilir; çağıran taraf llm.akis.akis_destekler() ile bakar.
+    def sohbet(self, mesajlar: list[dict], araclar: list[dict] | None = None,
+               akis: Callable[[str], None] | None = None) -> LLMYaniti: ...

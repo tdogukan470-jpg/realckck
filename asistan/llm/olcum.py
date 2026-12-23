@@ -11,9 +11,10 @@ Gerçek Ollama ile PC'de test EDİLMEDİ.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 from ..islem_log import islem_kaydet
+from .akis import akis_destekler
 from .base import LLM, LLMYaniti
 
 if TYPE_CHECKING:
@@ -37,9 +38,14 @@ def olculu_cagir(
     mesajlar: list[dict],
     araclar: list[dict] | None,
     kaynak: str,
+    akis: Callable[[str], None] | None = None,
 ) -> LLMYaniti:
-    """llm.sohbet'i çağırır ve ölçümü loglar. Çağrı hata verirse hata yükselir (log yazılmaz)."""
-    yanit = llm.sohbet(mesajlar, araclar)
+    """llm.sohbet'i çağırır ve ölçümü loglar. Çağrı hata verirse hata yükselir (log yazılmaz).
+    akis: verilirse ve model destekliyorsa cevap parça parça bu fonksiyona da verilir."""
+    if akis is not None and akis_destekler(llm):
+        yanit = llm.sohbet(mesajlar, araclar, akis=akis)
+    else:
+        yanit = llm.sohbet(mesajlar, araclar)
     olcum = dict(getattr(yanit, "olcum", None) or {})
     detay: dict = {
         "kaynak": kaynak,
@@ -48,6 +54,8 @@ def olculu_cagir(
         "arac_tanimi_karakter": len(json.dumps(araclar, ensure_ascii=False)) if araclar else 0,
         **olcum,
     }
+    if akis is not None:
+        detay["akis"] = akis_destekler(llm)
     pe, ctx = olcum.get("prompt_eval_count"), olcum.get("num_ctx")
     if isinstance(pe, int) and isinstance(ctx, int) and ctx > 0 and pe >= BAGLAM_UYARI_ORANI * ctx:
         detay["baglam_uyarisi"] = (f"İstem {pe} token, bağlam {ctx}: dolmak üzere ya da dolu; "

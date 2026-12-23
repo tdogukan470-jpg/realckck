@@ -34,20 +34,27 @@ def _yanita_cevir(oge: Any) -> LLMYaniti:
 
 
 class MockLLM:
-    def __init__(self, senaryo: list[Any] | None = None):
+    def __init__(self, senaryo: list[Any] | None = None, akis_parca: int = 4):
         self.senaryo = list(senaryo or [])
         self.cagrilar: list[dict] = []
+        # Akış istenirse içerik bu kadar karakterlik parçalar hâlinde verilir (Ollama'yı taklit).
+        self.akis_parca = max(1, akis_parca)
 
-    def sohbet(self, mesajlar: list[dict], araclar: list[dict] | None = None) -> LLMYaniti:
+    def sohbet(self, mesajlar: list[dict], araclar: list[dict] | None = None,
+               akis: Callable[[str], None] | None = None) -> LLMYaniti:
         self.cagrilar.append(
-            {"mesajlar": copy.deepcopy(mesajlar), "araclar": copy.deepcopy(araclar)}
+            {"mesajlar": copy.deepcopy(mesajlar), "araclar": copy.deepcopy(araclar), "akis": akis is not None}
         )
         if not self.senaryo:
             raise SenaryoBitti(f"Senaryo bitti; {len(self.cagrilar)}. çağrı beklenmiyordu.")
         oge = self.senaryo.pop(0)
         if callable(oge) and not isinstance(oge, (AracCagrisi, LLMYaniti)):
             oge = oge(mesajlar, araclar)
-        return _yanita_cevir(oge)
+        yanit = _yanita_cevir(oge)
+        if akis is not None and yanit.icerik:
+            for i in range(0, len(yanit.icerik), self.akis_parca):
+                akis(yanit.icerik[i:i + self.akis_parca])
+        return yanit
 
     @property
     def kalan(self) -> int:

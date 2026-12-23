@@ -5,6 +5,10 @@ Uç noktalar (hepsi JSON; POST'lar oturum anahtarı ister):
   GET  /api/durum     -> model, Ollama erişimi, izinli klasörler, araç listesi
   POST /api/sohbet    -> {sohbet_id?, mesaj}           -> cevap / onay isteği
   POST /api/onay      -> {sohbet_id, onay_id, onay}    -> cevap / sıradaki onay isteği
+  POST /api/sohbet_akis, /api/onay_akis -> aynı istekler; cevap NDJSON akışı (satır başına bir olay):
+       {"tur":"adim"} {"tur":"metin","parca"} {"tur":"arac_basladi","ad","etiket"}
+       {"tur":"ilerleme","ad","etiket","metin"} {"tur":"arac_bitti",...}; en sonda
+       {"tur":"son","yanit":{.../api/sohbet ile aynı...}} ya da {"tur":"hata","kod","mesaj"}
   POST /api/yeni      -> yeni sohbet
   POST /api/sohbetler -> kayıtlı (arşivlenmemiş) sohbetlerin listesi, en yeni önce
   POST /api/sohbet_ac -> {sohbet_id} -> ekrandaki akış (son 300 öğe) + hâlâ bekleyen onay
@@ -35,6 +39,7 @@ Gerçek modelle PC'de test EDİLMEDİ; testler MockLLM + TestClient ile.
 from __future__ import annotations
 
 import json
+import queue
 import re
 import secrets
 import threading
@@ -42,10 +47,10 @@ import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterator
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..ajan import Ajan, AjanSonucu, BekleyenOnay
@@ -160,6 +165,7 @@ class AsistanSunucu:
             llm, self.kayit, ayarlar,
             onay_gerekli=lambda arac: arac.degistirir and arac.ad not in onaysiz,
             ek_sistem=lambda: hafiza_baglami(ayarlar),
+            metin_akisi=getattr(ayarlar, "akis_yanit", True),
         )
         self.sohbetler: dict[str, Sohbet] = {}
         self.kilit = threading.Lock()
@@ -268,7 +274,35 @@ class AsistanSunucu:
             "onay": None,
         }
 
-    def mesaj_isle(self, istek: SohbetIstegi) -> dict:
+    def akisa_cevir(self, is_: Callable[[Callable[[dict], None]], dict]) -> Iterator[bytes]:
+        """İşi ayrı bir iş parçacığında çalıştırır, ajanın olaylarını NDJSON satırları olarak verir.
+        Tarayıcı bağlantıyı kesse de iş yarıda kalmaz (sohbet diske yazılır); sadece gösterim durur."""
+        kuyruk: queue.Queue = queue.Queue()
+
+        def olay(o: dict) -> None:
+            if o.get("ad") and o.get("tur") in ("arac_basladi", "arac_bitti", "ilerleme"):
+                o = {**o, "etiket": arac_etiketi(o["ad"])}
+            kuyruk.put(o)
+
+        def calis() -> None:
+            try:
+                kuyruk.put({"tur": "son", "yanit": is_(olay)})
+            except HTTPException as e:
+                kuyruk.put({"tur": "hata", "kod": e.status_code, "mesaj": str(e.detail)})
+            except Exception as e:  # beklenmeyen hata: sunucu çökmesin
+                islem_kaydet(self.ayarlar, "web:akis_hatasi", basarili=False, hata=f"{type(e).__name__}: {e}")
+                kuyruk.put({"tur": "hata", "kod": 500, "mesaj": f"Beklenmeyen hata: {e}"})
+            finally:
+                kuyruk.put(None)
+
+        threading.Thread(target=calis, name="asistan-akis", daemon=True).start()
+        while True:
+            o = kuyruk.get()
+            if o is None:
+                return
+            yield (json.dumps(o, ensure_ascii=False, default=str) + "\n").encode("utf-8")
+
+    def mesaj_isle(self, istek: SohbetIstegi, olay: Callable[[dict], None] | None = None) -> dict:
         with self.kilit:
             s = self.sohbet_al(istek.sohbet_id)
             ogeler: list[dict] = []
@@ -283,7 +317,7 @@ class AsistanSunucu:
                 s.onay_yaniti = None
             ogeler.append({"tur": "kullanici", "metin": istek.mesaj})
             try:
-                sonuc = self.ajan.calistir(istek.mesaj, gecmis)
+                sonuc = self.ajan.calistir(istek.mesaj, gecmis, olay=olay)
             except Exception as e:  # Ollama kapalı vb.: sunucu çökmesin, Türkçe mesaj dönsün
                 yanit = self._llm_hatasi(s, e)
             else:
@@ -291,7 +325,7 @@ class AsistanSunucu:
             self._kaydet(s, ogeler + self._akis_ogeleri(yanit))
             return yanit
 
-    def onay_isle(self, istek: OnayIstegi) -> dict:
+    def onay_isle(self, istek: OnayIstegi, olay: Callable[[dict], None] | None = None) -> dict:
         with self.kilit:
             s = self.sohbetler.get(istek.sohbet_id)
             if s is None or s.bekleyen is None or s.onay_id != istek.onay_id:
@@ -308,7 +342,7 @@ class AsistanSunucu:
             ogeler = [{"tur": "onay_karari", "arac": bekleyen.cagri.ad,
                        "arac_etiketi": arac_etiketi(bekleyen.cagri.ad), "onaylandi": istek.onay}]
             try:
-                sonuc = self.ajan.devam_et(bekleyen, istek.onay)
+                sonuc = self.ajan.devam_et(bekleyen, istek.onay, olay=olay)
             except Exception as e:
                 yanit = self._llm_hatasi(s, e)
             else:
@@ -488,6 +522,16 @@ def uygulama_olustur(ayarlar: Ayarlar, llm, kayit: AracKaydi | None = None) -> F
     @app.post("/api/onay")
     def onay(istek: OnayIstegi):
         return sunucu.onay_isle(istek)
+
+    ndjson = "application/x-ndjson; charset=utf-8"
+
+    @app.post("/api/sohbet_akis")
+    def sohbet_akis(istek: SohbetIstegi):
+        return StreamingResponse(sunucu.akisa_cevir(lambda olay: sunucu.mesaj_isle(istek, olay)), media_type=ndjson)
+
+    @app.post("/api/onay_akis")
+    def onay_akis(istek: OnayIstegi):
+        return StreamingResponse(sunucu.akisa_cevir(lambda olay: sunucu.onay_isle(istek, olay)), media_type=ndjson)
 
     @app.post("/api/yeni")
     def yeni():

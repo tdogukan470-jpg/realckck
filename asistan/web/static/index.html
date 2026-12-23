@@ -85,6 +85,8 @@
   .sohbet-satir .ac span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sohbet-satir .ac small { color: var(--muted); font-size: 12px; }
   .sohbet-satir .arsiv { font-size: 12px; padding: 4px 8px; color: var(--muted); }
+  .canli { display: flex; flex-direction: column; gap: 10px; }
+  .akiyor::after { content: "▍"; opacity: .6; }
   .dusunuyor::after { content: "…"; animation: nokta 1s steps(3) infinite; }
   @keyframes nokta { 0% { content: "."; } 50% { content: ".."; } 100% { content: "..."; } }
 </style>
@@ -220,7 +222,7 @@ function onayGoster(onay) {
     const not = document.createElement("div");
     not.textContent = deger ? "Onaylandı." : "Reddedildi.";
     kutu.appendChild(not);
-    await istek("/api/onay", { sohbet_id: sohbetId, onay_id: onay.onay_id, onay: deger });
+    await istek("/api/onay_akis", { sohbet_id: sohbetId, onay_id: onay.onay_id, onay: deger });
   };
   evet.addEventListener("click", () => karar(true));
   hayir.addEventListener("click", () => karar(false));
@@ -354,15 +356,85 @@ function yanitGoster(v) {
   ekle("asistan" + (v.durum === "model_hatasi" ? " hatali" : ""), v.cevap || "(boş yanıt)");
 }
 
+// Canlı gösterim: model cevabı geldikçe yazılır, araç çalışırken / belge özetlenirken durum satırı.
+// Akış bitince geçici kutu kaldırılır ve kesin yanıt (kaydedilen) normal şekilde gösterilir.
+function canliKutuOlustur() {
+  const kutu = document.createElement("div");
+  kutu.className = "canli";
+  const durum = document.createElement("div");
+  durum.className = "mesaj sistem dusunuyor";
+  durum.textContent = "Düşünüyor";
+  const balon = document.createElement("div");
+  balon.className = "mesaj asistan akiyor";
+  balon.hidden = true;
+  kutu.appendChild(balon); kutu.appendChild(durum);
+  akis.appendChild(kutu); kaydir();
+  return {
+    kutu,
+    olay(o) {
+      switch (o.tur) {
+        case "adim": balon.textContent = ""; balon.hidden = true; durum.hidden = false; durum.textContent = "Düşünüyor"; break;
+        case "metin": balon.hidden = false; balon.textContent += o.parca || ""; durum.hidden = true; break;
+        case "arac_basladi": balon.textContent = ""; balon.hidden = true; durum.hidden = false; durum.textContent = "Çalışıyor: " + (o.etiket || o.ad); break;
+        case "ilerleme": durum.hidden = false; durum.textContent = o.metin || ""; break;
+        case "arac_bitti": durum.hidden = false; durum.textContent = "Düşünüyor"; break;
+        default: return;
+      }
+      kaydir();
+    },
+  };
+}
+
+async function akisIstegi(yol, govde, canli) {
+  const r = await fetch(yol, { method: "POST", headers: { "X-Asistan-Anahtar": ANAHTAR, "Content-Type": "application/json" },
+                               body: JSON.stringify(govde || {}) });
+  if (!r.ok) {
+    let veri = null; try { veri = await r.json(); } catch (e) { veri = null; }
+    const hata = (veri && (veri.detail || veri.hata)) || ("Sunucu hatası: " + r.status);
+    throw new Error(typeof hata === "string" ? hata : JSON.stringify(hata));
+  }
+  if (!r.body || !r.body.getReader) {  // akış okunamıyorsa: hepsini bekle
+    const metin = await r.text(); return satirlariIsle(metin.split("\n"), canli);
+  }
+  const okuyucu = r.body.getReader();
+  const coz = new TextDecoder("utf-8");
+  let tampon = "", son = null;
+  for (;;) {
+    const { done, value } = await okuyucu.read();
+    if (done) break;
+    tampon += coz.decode(value, { stream: true });
+    const satirlar = tampon.split("\n");
+    tampon = satirlar.pop();
+    son = satirlariIsle(satirlar, canli) || son;
+  }
+  son = satirlariIsle([tampon + coz.decode()], canli) || son;
+  if (!son) throw new Error("Bağlantı yarıda kesildi. Sayfayı yenileyin: sohbet kaydedildi.");
+  return son;
+}
+function satirlariIsle(satirlar, canli) {
+  let son = null;
+  for (const satir of satirlar) {
+    if (!satir.trim()) continue;
+    let o;
+    try { o = JSON.parse(satir); } catch (e) { continue; }
+    if (o.tur === "son") son = o.yanit;
+    else if (o.tur === "hata") throw new Error(o.mesaj || "Sunucu hatası");
+    else canli.olay(o);
+  }
+  return son;
+}
+
 async function istek(yol, govde) {
   mesgul = true; gonderBtn.disabled = true;
-  const bekle = ekle("sistem dusunuyor", "Düşünüyor");
+  const canli = canliKutuOlustur();
   try {
-    yanitGoster(await api(yol, govde));
+    const v = await akisIstegi(yol, govde, canli);
+    canli.kutu.remove();
+    yanitGoster(v);
   } catch (e) {
+    canli.kutu.remove();
     ekle("sistem hatali", e.message);
   } finally {
-    bekle.remove();
     mesgul = false; gonderBtn.disabled = false; girdi.focus(); kaydir();
   }
 }
@@ -374,7 +446,7 @@ document.getElementById("form").addEventListener("submit", (e) => {
   document.querySelectorAll(".onay button").forEach((b) => (b.disabled = true));
   ekle("kullanici", metin);
   girdi.value = ""; boyutla();
-  istek("/api/sohbet", { mesaj: metin, sohbet_id: sohbetId });
+  istek("/api/sohbet_akis", { mesaj: metin, sohbet_id: sohbetId });
 });
 girdi.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {

@@ -17,6 +17,10 @@ ollama_url: 'http://127.0.0.1:11434'
 # belleği yetiyorsa 12288 deneyin (bkz. docs/KURULUM.md, "Bağlam boyutu"). Sohbet geçmişi buna göre kırpılır.
 baglam_token: 8192
 
+# Cevap yazıldıkça ekranda görünsün (true). Cevaplar tuhaf/yarım geliyorsa ya da araç çağrıları
+# bozuluyorsa false yapın: cevap bitince bir seferde gelir.
+akis_yanit: true
+
 # Web arayüzü. Sunucu SADECE 127.0.0.1'e bağlanır; başka değer kabul edilmez.
 sunucu_host: '127.0.0.1'
 sunucu_port: 8765

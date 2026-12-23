@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 import time
-from typing import Any
+from typing import Any, Callable
 
 from ..config import Ayarlar
 from ..llm.base import LLM
@@ -161,8 +161,18 @@ def belge_ozetle(
     odak: str = "",
     uzunluk: str = "orta",
     baslangic: int = 0,
+    ilerleme: Callable[[str], None] | None = None,
 ) -> dict:
+    """ilerleme: ajan verir (model veremez), arayüzde "Bölüm 3/12 özetleniyor" göstermek için."""
     baslama_zamani = time.monotonic()
+
+    def bildir(metin: str) -> None:
+        if ilerleme is not None:
+            try:
+                ilerleme(metin)
+            except Exception:  # gösterim hatası özeti bozmasın
+                pass
+
     p = okunacak_dosya(ayarlar, yol)
     baslangic = max(0, baslangic)
     metin, ek = metin_cikar(p, gereken=baslangic + AZAMI_BELGE_KARAKTER)
@@ -181,6 +191,7 @@ def belge_ozetle(
     parcalar = parcala(bolum)
 
     if len(parcalar) == 1:
+        bildir(f"{p.name} özetleniyor (tek bölüm)")
         ozet = oz.sor(_sistem(TEK_SISTEM, son_madde, odak),
                       f"Belge: {p.name}\n\n{parcalar[0]['metin']}")
         kademe = 0
@@ -189,6 +200,7 @@ def belge_ozetle(
         ozetler = []
         for i, pr in enumerate(parcalar, 1):
             etiket = _etiket(i, n, pr["sayfa"])
+            bildir(f"{p.name} özetleniyor: {etiket}")
             o = oz.sor(_sistem(PARCA_SISTEM, parca_madde, odak),
                        f"Belge: {p.name} — {etiket}\n\n{pr['metin']}")
             ozetler.append(f"[{etiket}]\n{o[:AZAMI_PARCA_OZETI]}")
@@ -200,12 +212,14 @@ def belge_ozetle(
                 yari = len(ozetler) // 2
                 gruplar = [ozetler[:yari], ozetler[yari:]]
             yeni = []
+            bildir(f"{p.name}: bölüm özetleri birleştiriliyor ({kademe}. tur, {len(gruplar)} grup)")
             for g in gruplar:
                 o = oz.sor(_sistem(ARA_SISTEM, son_madde, odak),
                            f"Belge: {p.name}\n\n" + "\n\n".join(g))
                 ilk, son = g[0].split("]")[0].lstrip("["), g[-1].split("]")[0].lstrip("[")
                 yeni.append(f"[{ilk} … {son}]\n{o[:AZAMI_PARCA_OZETI]}")
             ozetler = yeni
+        bildir(f"{p.name}: son özet yazılıyor")
         ozet = oz.sor(_sistem(SON_SISTEM, son_madde, odak),
                       f"Belge: {p.name}\n\n" + "\n\n".join(ozetler))
 

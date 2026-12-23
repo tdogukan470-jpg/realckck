@@ -15,6 +15,7 @@ Gerçek modelle (Ollama) PC'de test EDİLMEDİ; testler MockLLM ile.
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 from dataclasses import dataclass, field
@@ -230,6 +231,13 @@ def sonucu_sigdir(govde: dict, sinir: int = AZAMI_SONUC_KARAKTER) -> str:
     return _kisalt(metin)
 
 
+def _ilerleme_alir(fonksiyon: Callable) -> bool:
+    try:
+        return "ilerleme" in inspect.signature(fonksiyon).parameters
+    except (TypeError, ValueError):
+        return False
+
+
 class Ajan:
     def __init__(
         self,
@@ -241,6 +249,7 @@ class Ajan:
         max_hata: int = 3,
         onay_gerekli: Callable[[Arac], bool] | None = None,
         ek_sistem: Callable[[], str] | None = None,
+        metin_akisi: bool = True,
     ):
         self.llm = llm
         self.kayit = kayit
@@ -253,6 +262,34 @@ class Ajan:
         # Her yeni kullanıcı mesajında sistem mesajına eklenecek metin (örn. kalıcı hafıza).
         # Hata verirse sohbet durmaz, sadece eklenmez.
         self.ek_sistem = ek_sistem
+        # Canlı gösterim için olay dinleyicisi (sadece calistir/devam_et süresince; web akışı).
+        # Olaylar: {"tur": "adim", "no"} model çağrısı başladı · {"tur": "metin", "parca"} cevap parçası ·
+        # {"tur": "arac_basladi"/"arac_bitti", "ad", ...} · {"tur": "ilerleme", "ad", "metin"}.
+        self._olay: Callable[[dict], None] | None = None
+        # False: dinleyici olsa da modelden parça parça metin istenmez (config `akis_yanit: false`).
+        self.metin_akisi = metin_akisi
+
+    def _bildir(self, olay: dict) -> None:
+        """Dinleyici hata verse de (örn. tarayıcı bağlantısı koptu) iş durmaz."""
+        if self._olay is None:
+            return
+        try:
+            self._olay(olay)
+        except Exception:
+            pass
+
+    def _akis(self) -> Callable[[str], None] | None:
+        if self._olay is None or not self.metin_akisi:
+            return None
+        return lambda parca: self._bildir({"tur": "metin", "parca": parca})
+
+    def _dinleyerek(self, olay: Callable[[dict], None] | None, is_: Callable[[], AjanSonucu]) -> AjanSonucu:
+        onceki = self._olay
+        self._olay = olay
+        try:
+            return is_()
+        finally:
+            self._olay = onceki
 
     def arac_calistir(self, cagri: AracCagrisi) -> AracKaydiSatiri:
         arac = self.kayit.al(cagri.ad)
@@ -263,10 +300,15 @@ class Ajan:
                     f"Böyle bir araç yok: '{cagri.ad}'. Mevcut araçlar: {', '.join(self.kayit.adlar())}"
                 )
             temiz = arac.dogrula(cagri.argumanlar)
+            self._bildir({"tur": "arac_basladi", "ad": cagri.ad})
+            ek: dict[str, Any] = {}
             if arac.llm_gerekir:  # örn. belge_ozetle: modeli kendi içinde ayrı, kısa çağrılarla kullanır
-                satir.sonuc = arac.fonksiyon(self.ayarlar, llm=self.llm, **temiz)
-            else:
-                satir.sonuc = arac.fonksiyon(self.ayarlar, **temiz)
+                ek["llm"] = self.llm
+            if self._olay is not None and _ilerleme_alir(arac.fonksiyon):
+                # Model bu parametreyi veremez (şemada yok -> "bilinmeyen parametre").
+                ek["ilerleme"] = lambda metin, _ad=cagri.ad: self._bildir(
+                    {"tur": "ilerleme", "ad": _ad, "metin": str(metin)})
+            satir.sonuc = arac.fonksiyon(self.ayarlar, **ek, **temiz)
             satir.basarili = True
         except ArgumanHatasi as e:
             satir.hata = f"Hatalı araç çağrısı: {e}"
@@ -276,6 +318,7 @@ class Ajan:
             satir.hata = f"Bulunamadı: {e.filename or e}"
         except Exception as e:  # araç hatası döngüyü çökertmesin; modele bildirilir
             satir.hata = f"Araç çalışırken hata: {type(e).__name__}: {e}"
+        self._bildir({"tur": "arac_bitti", "ad": cagri.ad, "basarili": satir.basarili})
         islem_kaydet(
             self.ayarlar,
             f"arac:{cagri.ad}",
@@ -335,7 +378,8 @@ class Ajan:
                 return sonuc
         while d.adim < self.max_adim:
             d.adim += 1
-            yanit = olculu_cagir(self.llm, self.ayarlar, d.mesajlar, araclar, "ajan")
+            self._bildir({"tur": "adim", "no": d.adim})
+            yanit = olculu_cagir(self.llm, self.ayarlar, d.mesajlar, araclar, "ajan", akis=self._akis())
             cagrilar = yanit.arac_cagrilari or icerikten_arac_cagrilari(yanit.icerik, self.kayit)
             if not cagrilar:
                 cevap = yanit.icerik.strip() or "(Model boş yanıt verdi.)"
@@ -354,12 +398,17 @@ class Ajan:
                 "content": "Adım sınırına ulaşıldı. Araç çağırmadan, şu ana kadar yaptıklarını ve sonucu kısaca özetle.",
             }
         )
-        yanit = olculu_cagir(self.llm, self.ayarlar, d.mesajlar, None, "ajan_adim_siniri")
+        self._bildir({"tur": "adim", "no": d.adim + 1})
+        yanit = olculu_cagir(self.llm, self.ayarlar, d.mesajlar, None, "ajan_adim_siniri", akis=self._akis())
         cevap = yanit.icerik.strip() or "Adım sınırına ulaşıldı, iş tamamlanamadı."
         d.mesajlar.append({"role": "assistant", "content": cevap})
         return AjanSonucu(cevap, d.mesajlar, d.kayitlar, self.max_adim, "adim_siniri")
 
-    def calistir(self, kullanici_mesaji: str, gecmis: list[dict] | None = None) -> AjanSonucu:
+    def calistir(self, kullanici_mesaji: str, gecmis: list[dict] | None = None,
+                 olay: Callable[[dict], None] | None = None) -> AjanSonucu:
+        return self._dinleyerek(olay, lambda: self._calistir(kullanici_mesaji, gecmis))
+
+    def _calistir(self, kullanici_mesaji: str, gecmis: list[dict] | None) -> AjanSonucu:
         sistem = self.sistem_mesaji
         if self.ek_sistem is not None:
             try:
@@ -384,8 +433,12 @@ class Ajan:
         d.kayitlar.append(satir)
         d.mesajlar.append(self._arac_mesaji(satir))
 
-    def devam_et(self, bekleyen: BekleyenOnay, onaylandi: bool) -> AjanSonucu:
+    def devam_et(self, bekleyen: BekleyenOnay, onaylandi: bool,
+                 olay: Callable[[dict], None] | None = None) -> AjanSonucu:
         """Onay bekleyen çağrıyı kullanıcının kararıyla sonuçlandır ve döngüye devam et."""
+        return self._dinleyerek(olay, lambda: self._devam_et(bekleyen, onaylandi))
+
+    def _devam_et(self, bekleyen: BekleyenOnay, onaylandi: bool) -> AjanSonucu:
         d = bekleyen.durum
         if onaylandi:
             satir = self.arac_calistir(bekleyen.cagri)

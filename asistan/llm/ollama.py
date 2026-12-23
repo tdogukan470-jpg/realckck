@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlparse
 
 import httpx
 
 from ..config import YEREL_OLLAMA_HOSTLARI
+from .akis import AkisSuzgeci
 from .base import AracCagrisi, LLMYaniti
 
 
@@ -99,41 +100,96 @@ class OllamaLLM:
         # trust_env=False: sistem proxy ayarı yerel isteği başka yere yönlendirmesin.
         self._istemci = istemci or httpx.Client(timeout=zaman_asimi, trust_env=False)
 
-    def sohbet(self, mesajlar: list[dict], araclar: list[dict] | None = None) -> LLMYaniti:
+    def _govde(self, mesajlar: list[dict], araclar: list[dict] | None, akis: bool) -> dict:
         govde: dict[str, Any] = {
             "model": self.model,
             "messages": mesajlar,
-            "stream": False,
+            "stream": akis,
             "options": self.secenekler,
         }
         if araclar:
             govde["tools"] = araclar
-        try:
-            r = self._istemci.post(f"{self.url}/api/chat", json=govde)
-        except httpx.ConnectError as e:
-            raise OllamaHatasi(
+        return govde
+
+    @staticmethod
+    def _ag_hatasi(e: Exception) -> OllamaHatasi:
+        if isinstance(e, httpx.ConnectError):
+            return OllamaHatasi(
                 "Ollama'ya bağlanılamadı. Ollama açık mı? (Görev çubuğunda lama simgesi olmalı "
                 "ya da komut satırında 'ollama serve')"
-            ) from e
-        except httpx.TimeoutException as e:
-            raise OllamaHatasi("Ollama zamanında yanıt vermedi (model çok mu büyük?).") from e
-        except httpx.HTTPError as e:
-            raise OllamaHatasi(f"Ollama isteği başarısız: {e}") from e
-
-        if r.status_code == 404:
-            raise OllamaHatasi(
-                f"Model bulunamadı: {self.model}. Kurmak için: ollama pull {self.model}"
             )
+        if isinstance(e, httpx.TimeoutException):
+            return OllamaHatasi("Ollama zamanında yanıt vermedi (model çok mu büyük?).")
+        return OllamaHatasi(f"Ollama isteği başarısız: {e}")
+
+    def _durum_hatasi(self, kod: int, govde_metni: str) -> OllamaHatasi:
+        if kod == 404:
+            return OllamaHatasi(f"Model bulunamadı: {self.model}. Kurmak için: ollama pull {self.model}")
+        try:
+            hata = json.loads(govde_metni).get("error", govde_metni)
+        except (ValueError, AttributeError):
+            hata = govde_metni
+        return OllamaHatasi(f"Ollama hata döndürdü ({kod}): {hata}")
+
+    def sohbet(self, mesajlar: list[dict], araclar: list[dict] | None = None,
+               akis: Callable[[str], None] | None = None) -> LLMYaniti:
+        if akis is not None:
+            return self._sohbet_akis(mesajlar, araclar, akis)
+        try:
+            r = self._istemci.post(f"{self.url}/api/chat", json=self._govde(mesajlar, araclar, False))
+        except httpx.HTTPError as e:
+            raise self._ag_hatasi(e) from e
         if r.status_code >= 400:
-            try:
-                hata = r.json().get("error", r.text)
-            except ValueError:
-                hata = r.text
-            raise OllamaHatasi(f"Ollama hata döndürdü ({r.status_code}): {hata}")
+            raise self._durum_hatasi(r.status_code, r.text)
         try:
             veri = r.json()
         except ValueError as e:
             raise OllamaHatasi("Ollama'dan JSON olmayan yanıt geldi.") from e
+        yanit = yaniti_coz(veri)
+        yanit.olcum["num_ctx"] = self.secenekler.get("num_ctx")
+        return yanit
+
+    def _sohbet_akis(self, mesajlar: list[dict], araclar: list[dict] | None,
+                     akis: Callable[[str], None]) -> LLMYaniti:
+        """stream=true: Ollama her satırda bir JSON parçası gönderir (NDJSON). Metin parçaları
+        süzgeçten (<think>, metin olarak yazılmış araç çağrısı) geçip `akis`'a verilir; araç
+        çağrıları ve sayaçlar biriktirilir. Dönen yanıt stream=false ile aynı biçimdedir.
+        Gerçek Ollama ile PC'de test EDİLMEDİ (alan adları Ollama belgelerinden)."""
+        suzgec = AkisSuzgeci(akis)
+        icerik: list[str] = []
+        tool_calls: list[dict] = []
+        son: dict = {}
+        try:
+            with self._istemci.stream("POST", f"{self.url}/api/chat",
+                                      json=self._govde(mesajlar, araclar, True)) as r:
+                if r.status_code >= 400:
+                    r.read()
+                    raise self._durum_hatasi(r.status_code, r.text)
+                for satir in r.iter_lines():
+                    if not satir.strip():
+                        continue
+                    try:
+                        parca = json.loads(satir)
+                    except ValueError as e:
+                        raise OllamaHatasi("Ollama'dan JSON olmayan akış satırı geldi.") from e
+                    if not isinstance(parca, dict):
+                        continue
+                    if parca.get("error"):
+                        raise OllamaHatasi(f"Ollama hatası: {parca['error']}")
+                    mesaj = parca.get("message") or {}
+                    metin = mesaj.get("content") or ""
+                    if metin:
+                        icerik.append(metin)
+                        suzgec.ekle(metin)
+                    tool_calls.extend(mesaj.get("tool_calls") or [])
+                    if parca.get("done"):
+                        son = parca
+                        break
+        except httpx.HTTPError as e:
+            raise self._ag_hatasi(e) from e
+        suzgec.bitir()
+        veri = {**son, "message": {"role": "assistant", "content": "".join(icerik), "tool_calls": tool_calls}}
+        veri.pop("error", None)
         yanit = yaniti_coz(veri)
         yanit.olcum["num_ctx"] = self.secenekler.get("num_ctx")
         return yanit

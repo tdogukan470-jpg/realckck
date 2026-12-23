@@ -41,6 +41,10 @@ class Ayarlar:
     # Ollama num_ctx (modelin bağlam penceresi, token). 8192: 6 GB VRAM'de 7-8B model için makul (TAHMİN,
     # PC'de ölçülecek). Büyütmek VRAM kullanımını artırır; GPU'ya sığmazsa model yavaşlar.
     baglam_token: int = 8192
+    # Model cevabı arayüzde yazıldıkça gösterilsin mi (Ollama stream=true). False: cevap bitince bir
+    # seferde gelir (araç/ilerleme satırları yine görünür). Gerçek Ollama'da araçlı akış sorun
+    # çıkarırsa kapatmak için. PC'de test EDİLMEDİ.
+    akis_yanit: bool = True
 
     @property
     def log_dizini(self) -> Path:
@@ -126,6 +130,10 @@ def ayarlari_dogrula(ham: dict) -> Ayarlar:
     if not isinstance(baglam, int) or isinstance(baglam, bool) or not (2048 <= baglam <= 32768):
         raise AyarHatasi("'baglam_token' 2048-32768 arası bir tam sayı olmalı (örn. 8192 ya da 12288).")
 
+    akis_yanit = ham.get("akis_yanit", True)
+    if not isinstance(akis_yanit, bool):
+        raise AyarHatasi("'akis_yanit' true ya da false olmalı.")
+
     return Ayarlar(
         kok_dizin=kok_dizin,
         izinli_klasorler=izinli,
@@ -137,6 +145,7 @@ def ayarlari_dogrula(ham: dict) -> Ayarlar:
         onaysiz_araclar=tuple(onaysiz),
         yukleme_klasoru_ayari=Path(yukleme) if yukleme else None,
         baglam_token=baglam,
+        akis_yanit=akis_yanit,
     )
 
 
