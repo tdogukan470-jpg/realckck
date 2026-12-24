@@ -4,6 +4,7 @@ Kullanim (kur.bat bunlari kendisi cagirir):
   py scripts\\kurulum_yardimci.py kur --kaynak <repo klasoru> --hedef D:\\Asistan
   <hedef>\\.venv\\Scripts\\python.exe scripts\\kurulum_yardimci.py model config.yaml
   <hedef>\\.venv\\Scripts\\python.exe scripts\\kurulum_yardimci.py kontrol config.yaml
+  <hedef>\\.venv\\Scripts\\python.exe scripts\\kurulum_yardimci.py ollama_klasor durum|hazirla|eski|kopyala --hedef D:\\Asistan
 
 `kur` komutu SADECE standart kutuphaneyi kullanir (venv ve PyYAML henuz yokken calisir).
 Kurallar: hicbir sey silinmez; var olan kod uzerine yazilmadan once yedeklenir;
@@ -40,7 +41,7 @@ KOPYALANACAKLAR = (
     "baslat.bat",
 )
 # Hedefte kullaniciya ait olan, kurulumun asla dokunmadigi ogeler.
-KORUNANLAR = ("config.yaml", "veri", "logs", "yedekler", ".venv")
+KORUNANLAR = ("config.yaml", "veri", "logs", "yedekler", ".venv", "ollama_modeller")
 ATLANAN_ADLAR = {"__pycache__", ".pytest_cache", ".git"}
 ATLANAN_UZANTILAR = {".pyc", ".pyo"}
 
@@ -221,6 +222,193 @@ def config_olustur(hedef: Path, izinli: list[str] | None = None) -> tuple[bool, 
     return True, config
 
 
+# ---------------------------------------------------------------- Ollama model klasoru
+# Ollama modelleri varsayilan olarak %USERPROFILE%\\.ollama\\models (C:) altina indirir.
+# OLLAMA_MODELS kullanici ortam degiskeni ayarlanirsa Ollama sunucusu modelleri oraya yazar/okur.
+# Ortam degiskenini kur.bat `setx` ile ayarlar; bu bolum sadece karar, klasor ve kopyalama isini yapar.
+# Eski modeller ASLA silinmez/tasinmaz: istenirse sadece KOPYALANIR.
+MODEL_KLASOR_ADI = "ollama_modeller"
+ATLA_KODU = 10  # kur.bat icin: "soru sormaya gerek yok"
+GB = 1024 ** 3
+C_AZ_BOS_GB = 15  # bunun altindaysa C: "dolu" sayilir (model ~5 GB + Windows guncellemeleri; TAHMIN)
+EK_PAY_BAYT = 1 * GB  # kopyalamada hedefte birakilacak bos alan
+
+
+def _kullanici_ortam_degeri(ad: str) -> str | None:
+    """Windows'ta HKCU\\Environment'tan okur (setx'in yazdigi yer). Baska sistemde None."""
+    if os.name != "nt":
+        return None
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as anahtar:
+            deger, _ = winreg.QueryValueEx(anahtar, ad)
+            return str(deger) or None
+    except OSError:
+        return None
+
+
+def varsayilan_model_klasoru(ortam: dict | None = None) -> Path:
+    ortam = os.environ if ortam is None else ortam
+    profil = ortam.get("USERPROFILE") or ortam.get("HOME") or str(Path.home())
+    return Path(profil) / ".ollama" / "models"
+
+
+def _bos_alan(yol: Path) -> int | None:
+    """yol'un (ya da var olan ilk ust klasorunun) bulundugu surucudeki bos alan (bayt)."""
+    for aday in (yol, *yol.parents):
+        try:
+            if aday.exists():
+                return shutil.disk_usage(aday).free
+        except OSError:
+            return None
+    return None
+
+
+def _klasor_boyutu(kok: Path) -> tuple[int, int]:
+    """(dosya sayisi, toplam bayt). Kisayollar (symlink) izlenmez."""
+    sayi = boyut = 0
+    if not kok.is_dir():
+        return 0, 0
+    for klasor, alt, dosyalar in os.walk(kok, followlinks=False):
+        for ad in dosyalar:
+            yol = Path(klasor) / ad
+            try:
+                if yol.is_symlink() or not yol.is_file():
+                    continue
+                boyut += yol.stat().st_size
+                sayi += 1
+            except OSError:
+                continue
+    return sayi, boyut
+
+
+def _model_var_mi(kok: Path) -> bool:
+    manifest = kok / "manifests"
+    if not manifest.is_dir():
+        return False
+    return any(p.is_file() for p in manifest.rglob("*"))
+
+
+def _gb(bayt: int | None) -> str:
+    return "?" if bayt is None else f"{bayt / GB:.1f} GB".replace(".", ",")
+
+
+def model_klasoru_durumu(hedef: Path, ortam: dict | None = None, kullanici_degeri=_kullanici_ortam_degeri,
+                         bos_alan=_bos_alan) -> dict:
+    """kur.bat'in soracagi soruya karar verir.
+
+    karar: "sor" (OLLAMA_MODELS yok, hedef C: disinda) / "ayarli" (zaten ayarli) / "gerek_yok" (hedef C:'de).
+    """
+    ortam = os.environ if ortam is None else ortam
+    onerilen = Path(hedef) / MODEL_KLASOR_ADI
+    mevcut = (ortam.get("OLLAMA_MODELS") or "").strip() or (kullanici_degeri("OLLAMA_MODELS") or "").strip() or None
+    varsayilan = varsayilan_model_klasoru(ortam)
+    hedef_surucu = PureWindowsPath(str(hedef)).drive.upper()
+    varsayilan_surucu = PureWindowsPath(str(varsayilan)).drive.upper()
+    d = {
+        "onerilen": onerilen,
+        "mevcut": Path(mevcut) if mevcut else None,
+        "varsayilan": varsayilan,
+        "varsayilan_bos": bos_alan(varsayilan),
+        "hedef_bos": bos_alan(Path(hedef)),
+        "eski_model_var": _model_var_mi(varsayilan),
+    }
+    d["c_dolu"] = d["varsayilan_bos"] is not None and d["varsayilan_bos"] < C_AZ_BOS_GB * GB
+    if mevcut:
+        d["karar"] = "ayarli"
+    elif hedef_surucu and hedef_surucu == varsayilan_surucu:
+        d["karar"] = "gerek_yok"
+    else:
+        d["karar"] = "sor"
+    return d
+
+
+def model_klasoru_hazirla(hedef: Path, simdi: datetime | None = None) -> Path:
+    """<hedef>\\ollama_modeller klasorunu olusturur (varsa dokunmaz) ve kurulum loguna yazar."""
+    simdi = simdi or datetime.now()
+    klasor = Path(hedef) / MODEL_KLASOR_ADI
+    if klasor.exists() and not klasor.is_dir():
+        raise KurulumHatasi(f"{klasor} bir dosya, klasör değil. Adını değiştirip tekrar deneyin.")
+    if klasor.is_symlink():
+        raise KurulumHatasi(f"{klasor} bir kısayol (symlink); güvenlik için kullanılmadı.")
+    klasor.mkdir(parents=True, exist_ok=True)
+    deneme = klasor / ".yazma_denemesi"
+    try:
+        deneme.write_text("ok", encoding="utf-8")
+    except OSError as e:
+        raise KurulumHatasi(f"{klasor} klasörüne yazılamıyor: {e}") from e
+    _kurulum_logu(Path(hedef), {"islem": "ollama_model_klasoru", "klasor": str(klasor)}, simdi)
+    return klasor
+
+
+def modelleri_kopyala(kaynak: Path, hedef_klasor: Path, yaz=_yaz, bos_alan=_bos_alan) -> dict:
+    """Eski Ollama modellerini yeni klasore KOPYALAR (kaynak hic degismez).
+
+    Hedefte ayni adli ve ayni boyutlu dosya varsa atlanir (yarida kalan kopya tekrar calistirilinca
+    kaldigi yerden devam eder). Her dosya once gecici ada yazilir, bitince yerine konur.
+    """
+    kaynak, hedef_klasor = Path(kaynak), Path(hedef_klasor)
+    if not _model_var_mi(kaynak):
+        raise KurulumHatasi(f"{kaynak} içinde kopyalanacak model yok.")
+    try:
+        if _ayni_klasor(kaynak, hedef_klasor) or hedef_klasor.resolve().is_relative_to(kaynak.resolve()) \
+                or kaynak.resolve().is_relative_to(hedef_klasor.resolve()):
+            raise KurulumHatasi("Eski ve yeni model klasörü aynı ya da iç içe; kopyalanmadı.")
+    except OSError as e:
+        raise KurulumHatasi(f"Klasörler okunamadı: {e}") from e
+
+    plan: list[tuple[Path, Path, int]] = []
+    for alt in ("manifests", "blobs"):
+        kok = kaynak / alt
+        if not kok.is_dir():
+            continue
+        for klasor, _, dosyalar in os.walk(kok, followlinks=False):
+            for ad in sorted(dosyalar):
+                k = Path(klasor) / ad
+                if k.is_symlink() or not k.is_file() or ad.endswith(".kopyalaniyor") or ad.endswith("-partial"):
+                    continue  # -partial: Ollama'nin yarim indirmesi
+                h = hedef_klasor / k.relative_to(kaynak)
+                boyut = k.stat().st_size
+                if h.is_file() and h.stat().st_size == boyut:
+                    continue
+                if h.exists() and not h.is_file():
+                    raise KurulumHatasi(f"{h} bir klasör; kopyalanmadı.")
+                plan.append((k, h, boyut))
+    # Bloblar once, manifestler en son: yarida kalirsa Ollama eksik modeli "var" sanmasin.
+    plan.sort(key=lambda x: 0 if x[0].relative_to(kaynak).parts[0] == "blobs" else 1)
+    gereken = sum(b for _, _, b in plan)
+    bos = bos_alan(hedef_klasor)
+    if bos is not None and gereken + EK_PAY_BAYT > bos:
+        raise KurulumHatasi(f"Yeni klasörde yer yok: {_gb(gereken)} gerekli, {_gb(bos)} boş.")
+    yaz(f"        Kopyalanacak: {len(plan)} dosya, {_gb(gereken)}")
+    kopyalanan = 0
+    for i, (k, h, boyut) in enumerate(plan, 1):
+        h.parent.mkdir(parents=True, exist_ok=True)
+        gecici = h.with_name(h.name + ".kopyalaniyor")
+        if boyut >= 100 * 1024 ** 2:
+            yaz(f"        [{i}/{len(plan)}] {k.name[:24]} ({_gb(boyut)})...")
+        shutil.copyfile(k, gecici)
+        if gecici.stat().st_size != boyut:
+            raise KurulumHatasi(f"{k.name} eksik kopyalandı; kur.bat'i tekrar çalıştırın.")
+        os.replace(gecici, h)
+        kopyalanan += 1
+    return {"kopyalanan": kopyalanan, "bayt": gereken}
+
+
+def model_klasoru_kontrol(ortam: dict | None = None, kullanici_degeri=_kullanici_ortam_degeri,
+                          bos_alan=_bos_alan) -> tuple[str, str, str]:
+    """Kontrol listesi satiri: modeller nerede, o surucude ne kadar yer var."""
+    ortam = os.environ if ortam is None else ortam
+    deger = (ortam.get("OLLAMA_MODELS") or "").strip() or (kullanici_degeri("OLLAMA_MODELS") or "").strip()
+    klasor = Path(deger) if deger else varsayilan_model_klasoru(ortam)
+    bos = bos_alan(klasor)
+    ayrinti = f"{klasor} ({'OLLAMA_MODELS' if deger else 'Ollama varsayılanı'}), boş alan {_gb(bos)}"
+    if bos is not None and bos < 6 * GB:
+        return "UYARI", "Model klasörü", ayrinti + " — yeni model için yer az"
+    return "TAMAM", "Model klasörü", ayrinti
+
+
 # ---------------------------------------------------------------- kontrol
 def kontrol_et(config_yolu: Path, llm=None) -> list[tuple[str, str, str]]:
     """Kurulum sonrasi kontroller: (durum, baslik, ayrinti). durum: TAMAM / UYARI / HATA."""
@@ -271,6 +459,8 @@ def kontrol_et(config_yolu: Path, llm=None) -> list[tuple[str, str, str]]:
     for klasor in ayarlar.izinli_klasorler:
         ekle("TAMAM" if klasor.is_dir() else "UYARI", "İzinli klasör", f"{klasor}" + ("" if klasor.is_dir() else " (bulunamadı)"))
 
+    ekle(*model_klasoru_kontrol())
+
     if llm is None:
         from asistan.llm import OllamaLLM
 
@@ -295,6 +485,49 @@ def model_adi(config_yolu: Path) -> str:
     return ayarlari_yukle(config_yolu).model
 
 
+def ollama_klasor_komutu(islem: str, hedef: Path) -> int:
+    """kur.bat icin. Donus: 0 = devam/soru sor, ATLA_KODU = gerek yok, 2 = hata."""
+    if islem == "durum":
+        d = model_klasoru_durumu(hedef)
+        _yaz(f"        C: (varsayılan model klasörü {d['varsayilan']}) boş alan: {_gb(d['varsayilan_bos'])}")
+        if d["karar"] == "ayarli":
+            _yaz(f"[TAMAM] Modeller zaten ayarlı klasörde: OLLAMA_MODELS = {d['mevcut']}")
+            return ATLA_KODU
+        if d["karar"] == "gerek_yok":
+            _yaz("[TAMAM] Asistan zaten C: sürücüsüne kuruluyor; modeller Ollama'nın kendi klasöründe kalacak.")
+            return ATLA_KODU
+        _yaz(f"        {hedef} sürücüsünde boş alan: {_gb(d['hedef_bos'])}")
+        if d["c_dolu"]:
+            _yaz(f"[UYARI] C: sürücüsünde {C_AZ_BOS_GB} GB'tan az yer var. Modelleri {d['onerilen']} altına almanız önerilir.")
+        else:
+            _yaz(f"        İsterseniz modeller (~5 GB her biri) C: yerine {d['onerilen']} altına indirilebilir.")
+        if d["hedef_bos"] is not None and d["hedef_bos"] < 6 * GB:
+            _yaz(f"[UYARI] {hedef} sürücüsünde de 6 GB'tan az yer var.")
+        return 0
+    if islem == "hazirla":
+        klasor = model_klasoru_hazirla(hedef)
+        _yaz(f"[TAMAM] Model klasörü hazır: {klasor}")
+        return 0
+    if islem == "eski":
+        eski = varsayilan_model_klasoru()
+        yeni = Path(hedef) / MODEL_KLASOR_ADI
+        if not _model_var_mi(eski) or _ayni_klasor(eski, yeni):
+            return ATLA_KODU
+        sayi, boyut = _klasor_boyutu(eski)
+        _yaz(f"        Bilgisayarda daha önce indirilmiş modeller var: {eski} ({_gb(boyut)}).")
+        _yaz("        Kopyalanırsa tekrar indirmek gerekmez. Eskiler SİLİNMEZ; yer açmak isterseniz sonra kendiniz silebilirsiniz.")
+        return 0
+    if islem == "kopyala":
+        eski = varsayilan_model_klasoru()
+        yeni = Path(hedef) / MODEL_KLASOR_ADI
+        s = modelleri_kopyala(eski, yeni)
+        _kurulum_logu(Path(hedef), {"islem": "ollama_model_kopyala", "kaynak": str(eski), "hedef": str(yeni),
+                                    "dosya": s["kopyalanan"], "bayt": s["bayt"]}, datetime.now())
+        _yaz(f"[TAMAM] {s['kopyalanan']} dosya kopyalandı ({_gb(s['bayt'])}). Eski klasöre dokunulmadı: {eski}")
+        return 0
+    raise KurulumHatasi(f"Bilinmeyen işlem: {islem}")
+
+
 # ---------------------------------------------------------------- komut satiri
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
@@ -308,6 +541,9 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("config")
     c = alt.add_parser("kontrol")
     c.add_argument("config")
+    o = alt.add_parser("ollama_klasor")
+    o.add_argument("islem", choices=("durum", "hazirla", "eski", "kopyala"))
+    o.add_argument("--hedef", required=True)
     a = ap.parse_args(argv)
 
     try:
@@ -336,6 +572,8 @@ def main(argv: list[str] | None = None) -> int:
         if a.komut == "model":
             print(model_adi(Path(a.config)))
             return 0
+        if a.komut == "ollama_klasor":
+            return ollama_klasor_komutu(a.islem, Path(a.hedef))
         if a.komut == "kontrol":
             sonuc = kontrol_et(Path(a.config))
             for durum, baslik, ayrinti in sonuc:

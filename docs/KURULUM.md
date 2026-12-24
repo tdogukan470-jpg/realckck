@@ -16,10 +16,27 @@
    1. **Python 3.11+** var mı bakar. Yoksa "winget ile kurulsun mu? E/H" sorar. Python kurulduktan sonra pencereyi kapatıp `kur.bat`'i **tekrar** çalıştırın (yeni PATH ancak yeni pencerede görünür).
    2. Dosyaları **`D:\Asistan`** klasörüne kopyalar ve `D:\Asistan\config.yaml` ayar dosyasını oluşturur (zaten varsa **dokunmaz**).
    3. `D:\Asistan\.venv` içinde ayrı bir Python ortamı kurar ve paketleri yükler (ilk seferde birkaç dakika).
-   4. **Ollama** var mı bakar; yoksa winget ile kurmayı teklif eder. Ollama kapalıysa açar.
+   4. **Ollama** var mı bakar; yoksa winget ile kurmayı teklif eder. Sonra **modellerin nereye ineceğini** sorar (aşağıdaki "Modeller C: yerine D: altına" bölümü). Ollama kapalıysa açar.
    5. Modeli indirir (`config.yaml`'daki `model`, varsayılan `qwen2.5:7b-instruct`, ~4,7 GB). İndirme yarıda kalırsa `kur.bat`'i tekrar çalıştırın; Ollama kaldığı yerden devam eder.
    6. Masaüstüne **"Asistan"** kısayolu koyar ve kontrol listesini yazdırır. Hepsi `[TAMAM]` olmalı (`[UYARI]` kurulumu durdurmaz).
 4. Sonunda "Asistan şimdi açılsın mı? E/H" sorar.
+
+## Modeller C: yerine D: altına (kurulumda sorulur)
+Ollama modelleri normalde `C:\Users\<adınız>\.ollama\models` altına indirir; her model ~5 GB, üç aday modelle ~15 GB. C: doluysa modelleri `D:\Asistan\ollama_modeller` altına almak daha iyidir. `kur.bat` 4. adımda C: ve D: sürücülerindeki boş alanı yazar ve sorar:
+```
+Modeller D:\Asistan\ollama_modeller klasorune indirilsin mi? E=Evet H=Hayir
+```
+- **E** derseniz:
+  1. `D:\Asistan\ollama_modeller` klasörü oluşturulur.
+  2. `OLLAMA_MODELS` adlı **kullanıcı ortam değişkeni** bu klasöre ayarlanır (`setx`; yönetici izni gerekmez). Ollama bundan sonra modelleri hep buraya indirir ve buradan okur.
+  3. Bilgisayarda daha önce indirilmiş model varsa ikinci kez sorar: `Eski modeller yeni klasore KOPYALANSIN mi?` E = kopyalanır (tekrar indirmek gerekmez; yarıda kalırsa `kur.bat`'i tekrar çalıştırın, kaldığı yerden devam eder). H = gerekirse yeniden indirilir. **Eski modeller silinmez**; C:'de yer açmak isterseniz kurulum bitip asistan çalıştıktan sonra `C:\Users\<adınız>\.ollama\models` klasörünü kendiniz silebilirsiniz.
+  4. Ollama açıksa yeni klasörü görmesi için kapatılır ve hemen yeniden açılır.
+- **H** derseniz hiçbir şey değişmez, modeller C:'ye iner.
+- Değişken zaten ayarlıysa (ör. ikinci kurulumda) soru sorulmaz; `[TAMAM] Modeller zaten ayarlı klasörde` yazar. Asistanı `C:\Asistan`'a kuruyorsanız da sorulmaz.
+- Kontrol listesinde `Model klasörü: ...` satırı modellerin nerede olduğunu ve o sürücüdeki boş alanı gösterir.
+- Sonradan kontrol: yeni bir Komut İstemi açıp `echo %OLLAMA_MODELS%` yazın. Geri almak isterseniz: Başlat → "ortam değişkenleri" → **Hesabınız için ortam değişkenlerini düzenleyin** → `OLLAMA_MODELS` satırını kaldırın, sonra görev çubuğundaki lama simgesinden Ollama'yı kapatıp açın.
+
+> Bu adım Windows PC'de **TEST EDİLMEDİ**. Python kısmı (karar, klasör, kopyalama) bulutta pytest ile test edildi; `setx`, `taskkill` ve Ollama'nın değişkeni gerçekten okuduğu PC'de denenmedi. İlk kurulumda kontrol: `ollama pull` bittikten sonra `D:\Asistan\ollama_modeller\blobs` klasöründe ~4,7 GB'lık dosya olmalı. Yoksa Ollama'yı görev çubuğundan kapatıp açın ve `kur.bat`'i tekrar çalıştırın.
 
 ## Model seçimi (kurulumdan sonra, bir kez, isteğe bağlı ama önerilir)
 Varsayılan model `qwen2.5:7b-instruct`. Hangi modelin **bu bilgisayarda** Türkçe ve araç kullanmada en iyi olduğunu ölçmek için:
@@ -107,6 +124,8 @@ Beklenen son satır: `BAŞARILI: model aracı doğru çağırdı.` `BAŞARISIZ` 
 | `pip` hatası (paketler kurulamadı) | İnternet bağlantısını kontrol edip `kur.bat`'i tekrar çalıştırın. |
 | `Ollama bulunamadi` | E deyip winget ile kurun ya da ollama.com/download. Sonra `kur.bat`'i tekrar çalıştırın. |
 | `Ollama 30 saniyede acilmadi` | Bilgisayarı yeniden başlatın; görev çubuğunda lama simgesi görünmeli. Sonra `kur.bat`. |
+| `Model klasoru degistirilemedi` | Kurulum devam eder, modeller C:'ye iner. D: dolu ya da yazılamıyor olabilir; yer açıp `kur.bat`'i tekrar çalıştırın. |
+| Modeller D: seçildiği hâlde yine C:'ye iniyor | Görev çubuğundaki lama simgesine sağ tık → Quit Ollama; bilgisayarı yeniden başlatın; `kur.bat`'i tekrar çalıştırın. |
 | Model indirme yarıda kaldı | `kur.bat`'i tekrar çalıştırın (kaldığı yerden devam eder). |
 | `Kisayol olusturulamadi` | Önemli değil; `D:\Asistan\baslat.bat`'e sağ tık → Gönder → Masaüstü (kısayol oluştur). |
 | Tarayıcıda sayfa açılmıyor | Siyah pencerede hata var mı bakın. Başka bir program 8765 portunu kullanıyorsa `config.yaml`'da `sunucu_port: 8766` yapın. |
@@ -129,4 +148,4 @@ Beklenen son satır: `BAŞARILI: model aracı doğru çağırdı.` `BAŞARISIZ` 
 - İşlem geçmişi: `D:\Asistan\logs\islem_gecmisi.jsonl` (kurulumlar da `kurulum:kopyala` olarak yazılır).
   Her model çağrısı da buraya `"islem": "llm_cagrisi"` satırı olarak yazılır: `prompt_eval_count` modele giden gerçek token sayısıdır. Bir satırda `baglam_uyarisi` görürsen model bağlamı (varsayılan 8192 token) dolmuş demektir; uzun sohbetlerde "Yeni sohbet" aç ya da belgeyi `belge_ozetle` ile özetlet.
 - Üzerine yazılan dosyaların yedekleri: `D:\Asistan\yedekler\` (kurulum güncellemelerinin yedekleri `yedekler\kurulum_<tarih>\`).
-- Python ortamı: `D:\Asistan\.venv\`. Modeller Ollama'nın kendi klasöründe (`%USERPROFILE%\.ollama\models`) durur, `D:\Asistan` altında değil. İsterseniz Ollama'nın `OLLAMA_MODELS` ortam değişkeniyle `D:\` altına taşınabilir (denenmedi).
+- Python ortamı: `D:\Asistan\.venv\`. Modeller: kurulumda E dediyseniz `D:\Asistan\ollama_modeller\`, yoksa Ollama'nın kendi klasörü `%USERPROFILE%\.ollama\models` (bkz. "Modeller C: yerine D: altına"). Asistanın dosya araçları `D:\Asistan` altına hiç dokunamaz; model klasörü de buna dahil.

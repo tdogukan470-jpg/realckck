@@ -86,6 +86,7 @@ pause
 exit /b 1
 
 :ollama_var
+call :model_klasoru
 "%OLLAMA%" list >nul 2>&1
 if not errorlevel 1 goto ollama_acik
 echo        Ollama baslatiliyor...
@@ -136,6 +137,44 @@ echo Sorunu duzelttikten sonra kur.bat'i tekrar calistirmak guvenlidir: hicbir s
 echo config.yaml ve notlariniz korunur, degisen kod dosyalari once yedeklenir.
 pause
 exit /b 1
+
+rem ---------- yardimci: modeller D:\ altina alinsin mi (OLLAMA_MODELS) ----------
+rem Ollama modelleri varsayilan olarak C:\Users\<ad>\.ollama\models altina indirir.
+rem Kullanici E derse: <hedef>\ollama_modeller olusturulur, OLLAMA_MODELS kullanici
+rem ortam degiskeni setx ile ayarlanir, istenirse eski modeller KOPYALANIR (silinmez),
+rem acik Ollama yeni klasoru gormesi icin kapatilir (asagida yeniden acilir).
+rem Hata olursa kurulum durmaz, modeller eski yerinde kalir. Windows PC'de TEST EDILMEDI.
+:model_klasoru
+".venv\Scripts\python.exe" scripts\kurulum_yardimci.py ollama_klasor durum --hedef "%HEDEF%"
+if errorlevel 10 exit /b 0
+if errorlevel 1 goto mk_uyari
+set "MKLASOR=%HEDEF%\ollama_modeller"
+echo        Not: E derseniz acik olan Ollama kapatilip yeniden acilir.
+choice /c EH /m "Modeller %MKLASOR% klasorune indirilsin mi? E=Evet H=Hayir"
+if errorlevel 2 exit /b 0
+".venv\Scripts\python.exe" scripts\kurulum_yardimci.py ollama_klasor hazirla --hedef "%HEDEF%"
+if errorlevel 1 goto mk_uyari
+setx OLLAMA_MODELS "%MKLASOR%" >nul
+if errorlevel 1 goto mk_uyari
+set "OLLAMA_MODELS=%MKLASOR%"
+echo        OLLAMA_MODELS = %MKLASOR% (kullanici ortam degiskeni olarak kaydedildi)
+".venv\Scripts\python.exe" scripts\kurulum_yardimci.py ollama_klasor eski --hedef "%HEDEF%"
+if errorlevel 1 goto mk_yeniden
+choice /c EH /m "Eski modeller yeni klasore KOPYALANSIN mi? E=Evet H=Hayir (H: gerekirse yeniden indirilir)"
+if errorlevel 2 goto mk_yeniden
+".venv\Scripts\python.exe" scripts\kurulum_yardimci.py ollama_klasor kopyala --hedef "%HEDEF%"
+if errorlevel 1 echo [UYARI] Kopyalama tamamlanamadi; eksik model asagida yeniden indirilir.
+:mk_yeniden
+"%OLLAMA%" list >nul 2>&1
+if errorlevel 1 exit /b 0
+echo        Ollama yeni klasoru kullansin diye kapatiliyor (birazdan yeniden acilacak)...
+taskkill /f /im "ollama app.exe" >nul 2>&1
+taskkill /f /im ollama.exe >nul 2>&1
+timeout /t 3 /nobreak >nul
+exit /b 0
+:mk_uyari
+echo [UYARI] Model klasoru degistirilemedi; modeller Ollama'nin kendi klasorune inecek.
+exit /b 0
 
 rem ---------- yardimci: Ollama'nin yerini bul ----------
 :ollama_bul

@@ -173,7 +173,15 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Arayüz: geçici "canlı" kutu (yazılan cevap + "Çalışıyor: Belge özetleme" / "Bölüm 2/3" durum satırı); akış bitince kaldırılır ve kesin yanıt eskisi gibi çizilir (kaydedilenle ekrandaki aynı). Metin yine `textContent`.
 - `config.yaml` `akis_yanit: true` (varsayılan). `false`: modelden parça istenmez, cevap bitince gelir; araç/ilerleme satırları yine görünür. Gerçek Ollama'da araçlı akış sorun çıkarırsa kaçış yolu.
 
-## Durum (2026-12-23 sonu)
+## Ollama model klasörü kararları (2026-12-24)
+- `OLLAMA_MODELS` Ollama sunucusunun okuduğu ortam değişkeni; `kur.bat` kullanıcı değişkeni olarak `setx` ile ayarlar (yönetici izni yok, HKCU) ve aynı pencerede `set` eder (o pencereden açılan `ollama serve` de görsün). Sistem değişkeni (HKLM) kullanılmadı.
+- Ne zaman sorulur: değişken ortamda ya da HKCU kayıt defterinde (`winreg`) yoksa ve kurulum hedefi C: dışındaysa. Her durumda C: ve hedef sürücüdeki boş alan yazılır; C:'de < 15 GB ise (TAHMİN eşik) öneri vurgulanır. Varsayılan H değil, kullanıcı E/H seçer.
+- Klasör `<hedef>\ollama_modeller` (= `D:\Asistan\ollama_modeller`): kök dizin altında olduğu için dosya araçlarına kapalı; `KORUNANLAR`'a eklendi, kurulum güncellemesi dokunmaz.
+- Eski modeller **taşınmaz, silinmez**, istenirse sadece **kopyalanır** (Python, `shutil.copyfile` → `.kopyalaniyor` geçici ad → `os.replace`). Aynı ad + aynı boyut atlanır (yarıda kalan kopya kaldığı yerden sürer); önce bloblar, en son manifestler (yarım kopyada Ollama eksik modeli "var" sanmasın); Ollama'nın `-partial` dosyaları ve symlink'ler atlanır; hedefte gereken + 1 GB yer yoksa hiçbir şey yazılmaz.
+- Değişiklikten sonra açık Ollama (`ollama app.exe`, `ollama.exe`) `taskkill /f` ile kapatılır; kurulumun mevcut adımı onu yeni değişkenle yeniden açar. Bu adımın herhangi bir hatası kurulumu durdurmaz (modeller eski yerinde kalır).
+- Kontrol listesine `Model klasörü` satırı: modellerin yeri + o sürücüdeki boş alan (< 6 GB → UYARI).
+
+## Durum (2026-12-24 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -207,4 +215,6 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 
 | Akış yanıtı (`asistan/llm/akis.py`, `OllamaLLM` stream, ajan olayları, `belge_ozetle` ilerlemesi, `/api/sohbet_akis` + `/api/onay_akis`, canlı balon, `akis_yanit`) | Yazıldı | pytest 30 yeni test (`tests/test_akis.py`: süzgeç — parçalı `<think>`, 5 çeşit metin içi araç çağrısı; Ollama NDJSON httpx.MockTransport ile — parçalar, sayaçlar, tool_calls, hata satırı, 404, bozuk satır, bağlantı yok, akışsız istek hâlâ stream=false; ajan olay sırası ve sonuç akışsızla aynı, dinleyici hatası, eski model, `ilerleme` modele kapalı; 30 sayfa PDF'te parça sayısı kadar "Bölüm X/N", iç çağrılar akmıyor; web: parçalar + son yanıt + diske kayıt, onay akışı, geçersiz onay 409, anahtarsız/başka Origin 403, model hatası sonrası kilit bırakılıyor, ilerleme etiketli, `akis_yanit: false`); bulutta gerçek uvicorn + Chromium: yarım cevap ekranda göründü, "Bölüm 1/3…3/3" ve "son özet yazılıyor" satırları geldi, yenileme sonrası akış aynı, konsol hatası yok; `python -m asistan.web` Ollama yokken akış ucu Türkçe hata verdi. **Gerçek Ollama ile ve Windows PC'de test edilmedi** (araçlı akışta `tool_calls`'ın geldiği parça, sayaç alanları gerçek sunucuda doğrulanmadı) |
 
-Toplam: 697 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+| Ollama model klasörü seçeneği (`kurulum_yardimci.py ollama_klasor durum/hazirla/eski/kopyala`, `kur.bat :model_klasoru`, kontrol satırı) | Yazıldı | pytest 28 yeni test (`tests/test_ollama_klasor.py`: karar — ortamda/kayıt defterinde ayarlı, boş değer, hedef C:, C: dolu, eski model algılama; klasör hazırlama + log + var olana dokunmama; kopyalama — kaynak bayt bayt aynı kalır, kaldığı yerden devam, blob → manifest sırası, yer yoksa hiç yazmaz, `-partial`/symlink atlanır, aynı/iç içe klasör reddi, Türkçe ve boşluklu yollar; komut satırı dönüş kodları; kur.bat statik: sıra (Ollama açılmadan ve `pull`dan önce), setx/taskkill sadece Ollama, blokta `goto hata` yok); bulutta alt süreçle 300 MB'lık sahte modelle uçtan uca kopya. **Windows PC'de test edilmedi** (`setx`, `taskkill`, Ollama'nın değişkeni okuması, `winreg`) |
+
+Toplam: 725 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
