@@ -775,19 +775,20 @@ def _tarih(metin: str) -> date:
         raise HesapHatasi(str(e)) from None
 
 
-def _is_gunu(bas: date, bit: date) -> int:
-    """[bas, bit) aralığındaki Pazartesi-Cuma sayısı (resmi tatiller hariç tutulmaz)."""
-    gun = (bit - bas).days
-    tam_hafta, kalan = divmod(gun, 7)
-    sayi = tam_hafta * 5
-    for i in range(kalan):
-        if (bas + timedelta(days=tam_hafta * 7 + i)).weekday() < 5:
-            sayi += 1
-    return sayi
+def _tatil_satiri(t: dict) -> str:
+    g = t["tarih"]
+    ek = " (yarım gün)" if t["tur"] == "yarim" else ""
+    return f"{g.strftime('%d.%m.%Y')} {_GUN_ADLARI[g.weekday()]}: {t['ad']}{ek}"
+
+
+_EN_COK_LISTE = 30
 
 
 def tarih_hesapla(ayarlar: Ayarlar, islem: str, baslangic: str = "bugün", bitis: str | None = None,
                   gun: int | None = None) -> dict:
+    from . import tatiller as T
+
+    ek = tuple(getattr(ayarlar, "ek_tatiller", ()) or ())
     bas = _tarih(baslangic)
     if islem == "fark":
         if not bitis:
@@ -795,12 +796,24 @@ def tarih_hesapla(ayarlar: Ayarlar, islem: str, baslangic: str = "bugün", bitis
         bit = _tarih(bitis)
         fark = (bit - bas).days
         kucuk, buyuk = (bas, bit) if fark >= 0 else (bit, bas)
+        if (buyuk - kucuk).days > 366 * 50:
+            raise HesapHatasi("İş günü hesabı en fazla 50 yıllık aralık için yapılır.")
         hafta, artan = divmod(abs(fark), 7)
-        return {"islem": "fark", "baslangic": bas.isoformat(), "bitis": bit.isoformat(), "gun_farki": fark,
-                "hafta_gun": f"{hafta} hafta {artan} gün",
-                "is_gunu": _is_gunu(kucuk, buyuk),
-                "not": "gun_farki bitiş − başlangıç (başlangıç günü sayılmaz). İş günü: Pazartesi-Cuma, "
-                       "başlangıç dahil bitiş hariç; resmi tatiller düşülmedi."}
+        s = T.is_gunu_say(kucuk, buyuk, ek)
+        cikti = {"islem": "fark", "baslangic": bas.isoformat(), "bitis": bit.isoformat(), "gun_farki": fark,
+                 "hafta_gun": f"{hafta} hafta {artan} gün",
+                 "is_gunu": s["is_gunu"], "pzt_cuma_gunu": s["pzt_cuma"],
+                 "dusulen_tatiller": [_tatil_satiri(t) for t in s["tam"][:_EN_COK_LISTE]],
+                 "not": "gun_farki bitiş − başlangıç (başlangıç günü sayılmaz). İş günü: başlangıç dahil bitiş "
+                        "hariç, Pazartesi-Cuma, hafta içine düşen resmi tatiller düşüldü; arife (yarım gün) iş "
+                        "günü sayıldı. İdari izinler dahil değil."}
+        if len(s["tam"]) > _EN_COK_LISTE:
+            cikti["dusulen_tatil_sayisi"] = len(s["tam"])
+        if s["yarim"]:
+            cikti["yarim_gunler"] = [_tatil_satiri(t) for t in s["yarim"][:_EN_COK_LISTE]]
+        if s["uyarilar"]:
+            cikti["uyarilar"] = s["uyarilar"]
+        return cikti
     if islem == "ekle":
         if gun is None:
             raise HesapHatasi("'ekle' için gun gerekli (geri gitmek için negatif).")
@@ -810,9 +823,40 @@ def tarih_hesapla(ayarlar: Ayarlar, islem: str, baslangic: str = "bugün", bitis
             sonuc = bas + timedelta(days=gun)
         except OverflowError:
             raise HesapHatasi("Tarih aralık dışında.") from None
-        return {"islem": "ekle", "baslangic": bas.isoformat(), "gun": gun, "sonuc": sonuc.isoformat(),
-                "sonuc_tr": sonuc.strftime("%d.%m.%Y"), "gun_adi": _GUN_ADLARI[sonuc.weekday()]}
-    raise HesapHatasi("islem 'fark' ya da 'ekle' olmalı.")
+        cikti = {"islem": "ekle", "baslangic": bas.isoformat(), "gun": gun, "sonuc": sonuc.isoformat(),
+                 "sonuc_tr": sonuc.strftime("%d.%m.%Y"), "gun_adi": _GUN_ADLARI[sonuc.weekday()]}
+        if not T.is_gunu_mu(sonuc, ek):
+            cikti["not"] = "Sonuç iş günü değil (hafta sonu ya da resmi tatil)."
+        return cikti
+    if islem == "is_gunu_ekle":
+        if gun is None:
+            raise HesapHatasi("'is_gunu_ekle' için gun gerekli (kaç iş günü; geri için negatif).")
+        if abs(gun) > 5000:
+            raise HesapHatasi("En fazla 5000 iş günü eklenebilir.")
+        try:
+            sonuc, atlanan, uyarilar = T.is_gunu_ilerle(bas, gun, ek)
+        except OverflowError:
+            raise HesapHatasi("Tarih aralık dışında.") from None
+        cikti = {"islem": "is_gunu_ekle", "baslangic": bas.isoformat(), "is_gunu": gun,
+                 "sonuc": sonuc.isoformat(), "sonuc_tr": sonuc.strftime("%d.%m.%Y"),
+                 "gun_adi": _GUN_ADLARI[sonuc.weekday()], "takvim_gunu": (sonuc - bas).days,
+                 "atlanan_tatiller": [_tatil_satiri(t) for t in atlanan[:_EN_COK_LISTE]],
+                 "not": "Başlangıç günü sayılmaz; hafta sonu ve resmi tatiller atlanır, arife iş günü sayılır."}
+        if uyarilar:
+            cikti["uyarilar"] = uyarilar
+        return cikti
+    if islem == "tatiller":
+        yil = bas.year
+        liste = T.yil_tatilleri(yil, ek)
+        tam_hafta_ici = sum(1 for t in liste if t["tur"] == "tam" and t["tarih"].weekday() < 5)
+        cikti = {"islem": "tatiller", "yil": yil, "tatiller": [_tatil_satiri(t) for t in liste],
+                 "hafta_icine_dusen_tam_gun": tam_hafta_ici,
+                 "not": "Yarım gün: 13.00'ten sonra tatil. İdari izinler (köprü) resmi tatil değildir."}
+        u = T.yil_uyarisi(yil)
+        if u:
+            cikti["uyarilar"] = [u]
+        return cikti
+    raise HesapHatasi("islem 'fark', 'ekle', 'is_gunu_ekle' ya da 'tatiller' olmalı.")
 
 
 # ---------------------------------------------------------------- kayıt
@@ -854,9 +898,10 @@ def hesap_araclari() -> list[Arac]:
              yuzde_hesapla,
              _sema({"islem": {"type": "string", "enum": list(YUZDE_ISLEMLERI)}, "a": sayi, "b": sayi}, ["islem", "a", "b"])),
         Arac("tarih_hesapla",
-             "fark: iki tarih arası gün ve iş günü; ekle: baslangic'a gun ekler (eksi: geri).",
+             "fark: gün ve iş günü (tatiller düşülür); ekle: gun ekler (eksi: geri); is_gunu_ekle: gun iş günü "
+             "ilerler; tatiller: yılın resmi tatilleri.",
              tarih_hesapla,
-             _sema({"islem": {"type": "string", "enum": ["fark", "ekle"]},
+             _sema({"islem": {"type": "string", "enum": ["fark", "ekle", "is_gunu_ekle", "tatiller"]},
                     "baslangic": {"type": "string"}, "bitis": {"type": "string"},
                     "gun": {"type": "integer"}}, ["islem"])),
     ]

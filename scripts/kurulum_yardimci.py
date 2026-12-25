@@ -4,7 +4,7 @@ Kullanim (kur.bat bunlari kendisi cagirir):
   py scripts\\kurulum_yardimci.py kur --kaynak <repo klasoru> --hedef D:\\Asistan
   <hedef>\\.venv\\Scripts\\python.exe scripts\\kurulum_yardimci.py model config.yaml
   <hedef>\\.venv\\Scripts\\python.exe scripts\\kurulum_yardimci.py kontrol config.yaml
-  <hedef>\\.venv\\Scripts\\python.exe scripts\\kurulum_yardimci.py ollama_klasor durum|hazirla|eski|kopyala --hedef D:\\Asistan
+  <hedef>\\.venv\\Scripts\\python.exe scripts\\kurulum_yardimci.py ollama_klasor durum|deger|hazirla|eski|kopyala --hedef D:\\Asistan
 
 `kur` komutu SADECE standart kutuphaneyi kullanir (venv ve PyYAML henuz yokken calisir).
 Kurallar: hicbir sey silinmez; var olan kod uzerine yazilmadan once yedeklenir;
@@ -324,6 +324,18 @@ def model_klasoru_durumu(hedef: Path, ortam: dict | None = None, kullanici_deger
     return d
 
 
+def model_klasoru_degeri(ortam: dict | None = None, kullanici_degeri=_kullanici_ortam_degeri) -> str | None:
+    """OLLAMA_MODELS degeri: once bu surecin ortami, yoksa kullanici ortami (HKCU\\Environment, setx'in
+    yazdigi yer). kur.bat eski ortamli bir pencereden acildiysa setx'li deger sadece kayit defterindedir;
+    bu durumda kur.bat degeri bu pencereye de `set` eder ki burada baslatilan `ollama serve` gorsun.
+    cmd'de `set "X=..."` ile guvenle okunamayacak degerler (satir sonu, cift tirnak) None doner."""
+    ortam = os.environ if ortam is None else ortam
+    deger = (ortam.get("OLLAMA_MODELS") or "").strip() or (kullanici_degeri("OLLAMA_MODELS") or "").strip()
+    if not deger or any(k in deger for k in ('"', "\n", "\r")):
+        return None
+    return deger
+
+
 def model_klasoru_hazirla(hedef: Path, simdi: datetime | None = None) -> Path:
     """<hedef>\\ollama_modeller klasorunu olusturur (varsa dokunmaz) ve kurulum loguna yazar."""
     simdi = simdi or datetime.now()
@@ -504,6 +516,12 @@ def ollama_klasor_komutu(islem: str, hedef: Path) -> int:
         if d["hedef_bos"] is not None and d["hedef_bos"] < 6 * GB:
             _yaz(f"[UYARI] {hedef} sürücüsünde de 6 GB'tan az yer var.")
         return 0
+    if islem == "deger":
+        # kur.bat bunu `for /f` ile okur: sadece deger, tek satir; yoksa hicbir sey yazmaz.
+        deger = model_klasoru_degeri()
+        if deger:
+            print(deger)
+        return 0
     if islem == "hazirla":
         klasor = model_klasoru_hazirla(hedef)
         _yaz(f"[TAMAM] Model klasörü hazır: {klasor}")
@@ -542,7 +560,7 @@ def main(argv: list[str] | None = None) -> int:
     c = alt.add_parser("kontrol")
     c.add_argument("config")
     o = alt.add_parser("ollama_klasor")
-    o.add_argument("islem", choices=("durum", "hazirla", "eski", "kopyala"))
+    o.add_argument("islem", choices=("durum", "deger", "hazirla", "eski", "kopyala"))
     o.add_argument("--hedef", required=True)
     a = ap.parse_args(argv)
 

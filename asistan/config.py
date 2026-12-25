@@ -9,6 +9,7 @@ Güvenlik kuralları burada zorlanır:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -45,6 +46,9 @@ class Ayarlar:
     # seferde gelir (araç/ilerleme satırları yine görünür). Gerçek Ollama'da araçlı akış sorun
     # çıkarırsa kapatmak için. PC'de test EDİLMEDİ.
     akis_yanit: bool = True
+    # tarih_hesapla iş günü hesabında resmi tatillere ek olarak düşülecek günler (idari izin, köprü günü,
+    # tahmini dini bayram tarihinin düzeltmesi gibi). Örn. ['2027-01-02'].
+    ek_tatiller: tuple[date, ...] = ()
 
     @property
     def log_dizini(self) -> Path:
@@ -134,6 +138,8 @@ def ayarlari_dogrula(ham: dict) -> Ayarlar:
     if not isinstance(akis_yanit, bool):
         raise AyarHatasi("'akis_yanit' true ya da false olmalı.")
 
+    ek_tatiller = _ek_tatiller(ham.get("ek_tatiller"))
+
     return Ayarlar(
         kok_dizin=kok_dizin,
         izinli_klasorler=izinli,
@@ -146,7 +152,30 @@ def ayarlari_dogrula(ham: dict) -> Ayarlar:
         yukleme_klasoru_ayari=Path(yukleme) if yukleme else None,
         baglam_token=baglam,
         akis_yanit=akis_yanit,
+        ek_tatiller=ek_tatiller,
     )
+
+
+def _ek_tatiller(deger) -> tuple[date, ...]:
+    hata = "'ek_tatiller' tarih listesi olmalı, örn. ['2027-01-02', '2027-05-20'] (YYYY-AA-GG)."
+    if deger is None:
+        return ()
+    if not isinstance(deger, list):
+        raise AyarHatasi(hata)
+    sonuc = []
+    for x in deger:
+        if isinstance(x, date):  # YAML tırnaksız tarihi date olarak okur
+            sonuc.append(x)
+            continue
+        if not isinstance(x, str):
+            raise AyarHatasi(hata)
+        try:
+            sonuc.append(date.fromisoformat(x.strip()))
+        except ValueError:
+            raise AyarHatasi(f"{hata} Okunamayan: {x!r}") from None
+    if len(sonuc) > 500:
+        raise AyarHatasi("'ek_tatiller' en fazla 500 tarih içerebilir.")
+    return tuple(sorted(set(sonuc)))
 
 
 def ayarlari_yukle(yol: str | Path) -> Ayarlar:

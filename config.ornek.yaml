@@ -21,6 +21,10 @@ baglam_token: 8192
 # bozuluyorsa false yapın: cevap bitince bir seferde gelir.
 akis_yanit: true
 
+# İş günü hesabında resmi tatillere (yılbaşı, bayramlar, arifeler yarım gün) EK olarak tatil sayılacak
+# günler: idari izin / köprü günleri ya da bir bayram tarihinin düzeltmesi. Biçim: 'YIL-AY-GÜN'.
+# ek_tatiller: ['2027-01-02']
+
 # Web arayüzü. Sunucu SADECE 127.0.0.1'e bağlanır; başka değer kabul edilmez.
 sunucu_host: '127.0.0.1'
 sunucu_port: 8765

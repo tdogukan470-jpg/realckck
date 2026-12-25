@@ -146,7 +146,7 @@ rem acik Ollama yeni klasoru gormesi icin kapatilir (asagida yeniden acilir).
 rem Hata olursa kurulum durmaz, modeller eski yerinde kalir. Windows PC'de TEST EDILMEDI.
 :model_klasoru
 ".venv\Scripts\python.exe" scripts\kurulum_yardimci.py ollama_klasor durum --hedef "%HEDEF%"
-if errorlevel 10 exit /b 0
+if errorlevel 10 goto mk_pencere
 if errorlevel 1 goto mk_uyari
 set "MKLASOR=%HEDEF%\ollama_modeller"
 echo        Not: E derseniz acik olan Ollama kapatilip yeniden acilir.
@@ -174,6 +174,14 @@ timeout /t 3 /nobreak >nul
 exit /b 0
 :mk_uyari
 echo [UYARI] Model klasoru degistirilemedi; modeller Ollama'nin kendi klasorune inecek.
+exit /b 0
+rem OLLAMA_MODELS onceki kurulumda setx ile ayarlandi ama bu pencere eski ortamla acildiysa
+rem degisken sadece kayit defterindedir; asagida bu pencereden baslatilacak "ollama serve" de
+rem gorsun diye deger bu pencereye de yazilir. Windows PC'de TEST EDILMEDI.
+:mk_pencere
+if defined OLLAMA_MODELS exit /b 0
+for /f "usebackq delims=" %%v in (`call ".venv\Scripts\python.exe" scripts\kurulum_yardimci.py ollama_klasor deger --hedef "%HEDEF%"`) do set "OLLAMA_MODELS=%%v"
+if defined OLLAMA_MODELS echo        OLLAMA_MODELS bu pencere icin de ayarlandi.
 exit /b 0
 
 rem ---------- yardimci: Ollama'nin yerini bul ----------

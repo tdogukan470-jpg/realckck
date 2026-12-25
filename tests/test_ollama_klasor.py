@@ -282,7 +282,7 @@ def test_kur_bat_model_klasoru_akisi():
     # Ollama acilmadan ve model indirilmeden ONCE sorulur
     assert metin.index("call :model_klasoru") < metin.index('start "Ollama"') < metin.index('pull %MODEL%')
     blok = metin[metin.index("\n:model_klasoru\n"):metin.index("\n:ollama_bul\n")]
-    assert "ollama_klasor durum" in blok and "if errorlevel 10 exit /b 0" in blok
+    assert "ollama_klasor durum" in blok and "if errorlevel 10 goto mk_pencere" in blok
     assert re.search(r'setx OLLAMA_MODELS "%MKLASOR%"', blok)
     assert 'set "OLLAMA_MODELS=%MKLASOR%"' in blok  # bu pencerede acilacak Ollama da gorsun
     # setx'ten once klasor hazirlanir, kopyalama setx'ten sonra
@@ -303,3 +303,39 @@ def test_kur_bat_taskkill_sadece_ollama():
     for satir in _kur_bat().splitlines():
         if "taskkill" in satir.lower() and not satir.lower().startswith(("rem", "echo")):
             assert re.search(r'/im ("ollama app\.exe"|ollama\.exe)', satir), satir
+
+
+# ------------------------------------------------------------------ deger (eski ortamli pencere)
+def test_model_klasoru_degeri_once_surec_sonra_kayit_defteri():
+    assert ky.model_klasoru_degeri(ortam={"OLLAMA_MODELS": " D:\\Asistan\\ollama_modeller "},
+                                   kullanici_degeri=lambda ad: "E:\\baska") == "D:\\Asistan\\ollama_modeller"
+    # pencerede yok, setx ile kayit defterinde var
+    assert ky.model_klasoru_degeri(ortam={}, kullanici_degeri=lambda ad: "D:\\Asistan\\ollama_modeller") \
+        == "D:\\Asistan\\ollama_modeller"
+    assert ky.model_klasoru_degeri(ortam={}, kullanici_degeri=_hic) is None
+    # cmd'de guvenle set edilemeyecek degerler okunmaz
+    assert ky.model_klasoru_degeri(ortam={}, kullanici_degeri=lambda ad: 'D:\\a"b') is None
+    assert ky.model_klasoru_degeri(ortam={}, kullanici_degeri=lambda ad: "D:\\a\nb") is None
+
+
+def test_deger_komutu_sadece_degeri_yazar(monkeypatch, capsys):
+    monkeypatch.setenv("OLLAMA_MODELS", "D:\\Asistan\\ollama_modeller")
+    assert ky.main(["ollama_klasor", "deger", "--hedef", "D:\\Asistan"]) == 0
+    assert capsys.readouterr().out == "D:\\Asistan\\ollama_modeller\n"
+    monkeypatch.delenv("OLLAMA_MODELS")
+    monkeypatch.setattr(ky, "_kullanici_ortam_degeri", _hic)
+    assert ky.main(["ollama_klasor", "deger", "--hedef", "D:\\Asistan"]) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_kur_bat_ayarli_degeri_pencereye_yazar():
+    metin = _kur_bat()
+    blok = metin[metin.index("\n:mk_pencere\n"):metin.index("\n:ollama_bul\n")]
+    # pencerede zaten varsa dokunma; yoksa yardimcinin tek satirlik ciktisini set et
+    assert blok.index("if defined OLLAMA_MODELS exit /b 0") < blok.index("for /f")
+    assert re.search(r'for /f "usebackq delims=" %%v in \(`call "\.venv\\Scripts\\python\.exe" '
+                     r'scripts\\kurulum_yardimci\.py ollama_klasor deger --hedef "%HEDEF%"`\) '
+                     r'do set "OLLAMA_MODELS=%%v"', blok)
+    assert "setx" not in blok  # burada kalici bir sey degismez
+    # Ollama bu degerle (call :model_klasoru sonrasinda) baslatilir
+    assert metin.index("call :model_klasoru") < metin.index('start "Ollama"')

@@ -69,7 +69,7 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - `birim_cevir`: kesin çarpanlar (Fraction). Dönüm = 1000 m² (yasal dekar; uyarıda eski dönüm notu). KB = 1024 bayt (Windows gibi; uyarı verilir). Galon = ABD galonu. "km/s" Türkçe alışkanlıkla km/saat sayılır (uyarı verilir). Sıcaklık C/F/K, mutlak sıfır altı reddedilir.
 - `geometri`: 12 şekil (kare, dikdörtgen, üçgen [taban-yükseklik ya da 3 kenar/Heron], daire, yamuk, paralelkenar, küp, dikdörtgen prizma, silindir, küre, koni, piramit); her sonuçla formül metni ve birim (m², m³).
 - `yuzde_hesapla`: yuzdesi, oran, degisim, ekle (zam/KDV), indir, dahilden_haric (KDV'siz tutar + KDV tutarı); para için `kurus_yuvarlamali` (2 basamak) de döner.
-- `tarih_hesapla`: fark (gün, hafta+gün, iş günü Pzt-Cum; resmi tatiller düşülmez) ve ekle (gün adıyla). Tarih ayrıştırma notlar modülündeki `tarih_coz` ile ortak.
+- `tarih_hesapla`: fark (gün, hafta+gün, iş günü), ekle (gün adıyla), 2026-12-25'ten beri is_gunu_ekle ve tatiller; iş günü resmi tatilleri düşer (bkz. "Resmi tatil kararları"). Tarih ayrıştırma notlar modülündeki `tarih_coz` ile ortak.
 - Koordinat dönüşümü (pyproj) yapılmadı; NEXT_ACTIONS'ta bonus olarak bekliyor.
 
 ## Web arayüz kararları (2026-12-12)
@@ -181,7 +181,14 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Değişiklikten sonra açık Ollama (`ollama app.exe`, `ollama.exe`) `taskkill /f` ile kapatılır; kurulumun mevcut adımı onu yeni değişkenle yeniden açar. Bu adımın herhangi bir hatası kurulumu durdurmaz (modeller eski yerinde kalır).
 - Kontrol listesine `Model klasörü` satırı: modellerin yeri + o sürücüdeki boş alan (< 6 GB → UYARI).
 
-## Durum (2026-12-24 sonu)
+## Resmi tatil kararları (2026-12-25)
+- `asistan/araclar/tatiller.py`: sabit tatiller (2394 sayılı kanun: 1 Ocak, 23 Nisan, 1 Mayıs, 19 Mayıs, 15 Temmuz (2017+), 30 Ağustos, 29 Ekim) + Ramazan (3 gün) ve Kurban (4 gün) Bayramı tablo hâlinde. Arifeler ve 28 Ekim **yarım gün**: iş günü sayılır, sonuçta `yarim_gunler` olarak ayrıca listelenir.
+- Dini bayram tablosu: 2024-2027 Diyanet takvimiyle aynı (2026 ve 2027, Diyanet listesini veren haber sitelerinden 2026-12-25'te kontrol edildi: 2027 Ramazan 9-11 Mart, Kurban 16-19 Mayıs); **2028-2030 tahmin** (`kesin: False`, sonuçta uyarı); tabloda olmayan yıl → sadece sabit tatiller + uyarı. Tablonun güncellenmesi gerekir (2031+).
+- Aynı güne iki tatil (19 Mayıs 2027 = Kurban 4. gün) tek gün sayılır. İdari izinler resmi tatil değil; config `ek_tatiller` (tarih listesi, doğrulanır, en fazla 500) ile eklenir.
+- `tarih_hesapla` yeni işlemler: `is_gunu_ekle` (başlangıç sayılmaz, hafta sonu/tatil atlanır, ±5000 sınırı), `tatiller` (yılın listesi). `fark` artık `is_gunu` (tatiller düşülmüş) + `pzt_cuma_gunu` + `dusulen_tatiller` verir; aralık en fazla 50 yıl. Araç tanımı +87 karakter (9.721; sınır 9.800).
+- `kur.bat` (2026-12-25): `OLLAMA_MODELS` "ayarlı" çıktığında pencerede tanımlı değilse yardımcının `ollama_klasor deger` çıktısı `for /f` ile bu pencereye `set` edilir (setx'ten sonra açılmamış eski pencere senaryosu). Çift tırnak/satır sonu içeren değer okunmaz.
+
+## Durum (2026-12-25 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -217,4 +224,6 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 
 | Ollama model klasörü seçeneği (`kurulum_yardimci.py ollama_klasor durum/hazirla/eski/kopyala`, `kur.bat :model_klasoru`, kontrol satırı) | Yazıldı | pytest 28 yeni test (`tests/test_ollama_klasor.py`: karar — ortamda/kayıt defterinde ayarlı, boş değer, hedef C:, C: dolu, eski model algılama; klasör hazırlama + log + var olana dokunmama; kopyalama — kaynak bayt bayt aynı kalır, kaldığı yerden devam, blob → manifest sırası, yer yoksa hiç yazmaz, `-partial`/symlink atlanır, aynı/iç içe klasör reddi, Türkçe ve boşluklu yollar; komut satırı dönüş kodları; kur.bat statik: sıra (Ollama açılmadan ve `pull`dan önce), setx/taskkill sadece Ollama, blokta `goto hata` yok); bulutta alt süreçle 300 MB'lık sahte modelle uçtan uca kopya. **Windows PC'de test edilmedi** (`setx`, `taskkill`, Ollama'nın değişkeni okuması, `winreg`) |
 
-Toplam: 725 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+| Resmi tatiller + iş günü (`asistan/araclar/tatiller.py`, `tarih_hesapla` `is_gunu_ekle`/`tatiller`, config `ek_tatiller`) ve `kur.bat :mk_pencere` | Yazıldı | pytest 18 yeni test (`tests/test_tatiller.py` 15 + `test_ollama_klasor.py` 3: 2027 listesi Diyanet'le aynı, 2027 tüm yıl 261 Pzt-Cuma → 250 iş günü (elle de sayıldı), Mart 2027 20 iş günü, ileri/geri iş günü ekleme fark ile tutarlı, tahmini/bilinmeyen yıl uyarısı, config doğrulama; yardımcı `deger` çıktısı, kur.bat statik); ajan + MockLLM ile config'li uçtan uca bir çağrı. **Gerçek modelle ve Windows PC'de test edilmedi**; 2028-2030 bayram tarihleri tahmin |
+
+Toplam: 743 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
