@@ -355,3 +355,42 @@ def test_gitattributes_crlf():
         pytest.skip("kurulu kopyada .gitattributes yok (sadece repoda)")
     metin = (KOK / ".gitattributes").read_text(encoding="utf-8")
     assert "*.bat -text" in metin and "*.ps1 -text" in metin
+
+
+# ------------------------------------------------------------------ KURULUM.md "İlk 10 dakika"
+def _ilk10() -> str:
+    metin = (KOK / "docs" / "KURULUM.md").read_text(encoding="utf-8")
+    bas = metin.index("## İlk 10 dakika")
+    return metin[bas:metin.index("\n## ", bas + 5)]
+
+
+def test_ilk10_dakika_kurulumun_basinda_ve_dosyalar_var():
+    metin = (KOK / "docs" / "KURULUM.md").read_text(encoding="utf-8")
+    assert metin.index("## İlk 10 dakika") < metin.index("## Gerekenler")
+    bolum = _ilk10()
+    for yol in re.findall(r"scripts\\(\w+\.py)", bolum):
+        assert (KOK / "scripts" / yol).is_file(), yol
+    for bat in re.findall(r"(\w+\.bat)", bolum):
+        assert (KOK / bat).is_file(), bat
+    # kurulum_yardimci.py'de belgelenen "kontrol" alt komutu gerçekten var.
+    assert 'add_parser("kontrol")' in (KOK / "scripts" / "kurulum_yardimci.py").read_text(encoding="utf-8")
+
+
+def test_ilk10_dakika_beklenen_cevaplar_gercek_araclarla_ayni():
+    from types import SimpleNamespace
+
+    from asistan.araclar.hesap import hesapla, tarih_hesapla
+
+    bolum = _ilk10()
+    assert "15.03.2027 Pazartesi" in bolum and "107.401,5" in bolum
+    r = tarih_hesapla(SimpleNamespace(ek_tatiller=()), "is_gunu_ekle", "05.03.2027", gun=3)
+    assert (r["sonuc_tr"], r["gun_adi"]) == ("15.03.2027", "Pazartesi")
+    assert float(hesapla(None, "1234,5*87")["sayi"]) == 107401.5
+
+
+def test_ilk10_dakika_ayar_adlari_config_ornekte_var():
+    ornek = yaml.safe_load((KOK / "config.ornek.yaml").read_text(encoding="utf-8"))
+    bolum = _ilk10()
+    for anahtar in ("akis_yanit", "baglam_token", "izinli_klasorler"):
+        assert anahtar in bolum and anahtar in ornek, anahtar
+    assert ornek["baglam_token"] == 8192 and ornek["model"] in bolum

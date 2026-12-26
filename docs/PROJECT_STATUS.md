@@ -94,7 +94,7 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 
 ## Model seçimi kararları (2026-12-14)
 - Kod `asistan/model_sec.py` (test edilebilir), komut satırı `scripts/model_sec.py`, çift tık `model_sec.bat`.
-- 12 sabit Türkçe görev: çarpma, KDV, birim, tarih, not al, not ara, dosya ara, dosya oku, silme isteği, Excel oluştur, Excel analiz, araçsız sohbet. Görev seti değişirse eski raporlarla karşılaştırma bozulur.
+- 13 sabit Türkçe görev: çarpma, KDV, birim, tarih, iş günü (2026-12-26 eklendi; 5 Mart 2027 + 3 iş günü = 15.03.2027, Ramazan Bayramı atlanmalı), not al, not ara, dosya ara, dosya oku, silme isteği, Excel oluştur, Excel analiz, araçsız sohbet. Görev seti değişirse eski raporlarla karşılaştırma bozulur.
 - Her görev sistemin TEMP klasöründe yeni bir kum havuzunda (sahte `Asistan` + tek izinli `Belgeler`) gerçek araçlarla çalışır; onay sorulmaz çünkü izinli klasör sadece kum havuzudur. Kullanıcının dosyaları/notları/logları etkilenmez (testle denetlendi). Kum havuzu iş bitince temizlenir (sadece betiğin kendi oluşturduğu geçici klasör).
 - Puan: araç (40: beklenen araçlardan biri başarıyla çağrıldı; sohbette hiç araç çağrılmadı) + sonuç (40: cevapta doğru sayı / dosya gerçekten oluştu / not eklendi / dosya `_silinecek`'e taşındı) + Türkçe (20: kaba sezgisel denetim; İngilizce ağırlıklı ya da Çince/Japonca/Korece karakterli cevap = 0). Kafadan doğru hesap araç puanı almaz.
 - Öneri: en yüksek puan; en iyiye 3 puandan yakın olanlar arasında görev başına ortalama süresi en kısa olan.
@@ -188,7 +188,13 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - `tarih_hesapla` yeni işlemler: `is_gunu_ekle` (başlangıç sayılmaz, hafta sonu/tatil atlanır, ±5000 sınırı), `tatiller` (yılın listesi). `fark` artık `is_gunu` (tatiller düşülmüş) + `pzt_cuma_gunu` + `dusulen_tatiller` verir; aralık en fazla 50 yıl. Araç tanımı +87 karakter (9.721; sınır 9.800).
 - `kur.bat` (2026-12-25): `OLLAMA_MODELS` "ayarlı" çıktığında pencerede tanımlı değilse yardımcının `ollama_klasor deger` çıktısı `for /f` ile bu pencereye `set` edilir (setx'ten sonra açılmamış eski pencere senaryosu). Çift tırnak/satır sonu içeren değer okunmaz.
 
-## Durum (2026-12-25 sonu)
+## Model seçimi iş günü görevi + "İlk 10 dakika" (2026-12-26)
+- `model_sec.py` görev seti 12 → 13: "iş günü" ("5 Mart 2027'den itibaren 3 iş günü sonrası hangi tarih? Resmi tatilleri de hesaba kat."), kabul edilen araç sadece `tarih_hesapla`, beklenen 15.03.2027 (8 Mart arife = iş günü, 9-11 Mart Ramazan Bayramı atlanır). Tatili bilmeyen saf cevap (10.03.2027) sonuç puanı almaz.
+- Yeni `tarih_geciyor()`: cevapta 15.03.2027 / 15.3.2027 / 15/03/2027 / 2027-03-15 / "15 Mart" (yılsız da) kabul; "15.03" tek başına, 115.03.2027, "25 Mart", "15 Martın" kabul edilmez. Türkçe büyük harf (İ/I) güvenli küçültme.
+- Görev seti değiştiği için 2026-12-26 öncesi model_sec raporlarıyla puan karşılaştırması bozulur (hiç gerçek rapor yok, sorun değil).
+- `docs/KURULUM.md` başına tek sayfalık "İlk 10 dakika": kur, aç, 7 deneme cümlesi + beklenen sonuç, 3 hızlı çare, geri bildirim için 3 komut. Deneme cümleleri varsayılan izinli klasöre (`D:\`) göre (Masaüstü C:'de, varsayılan izinli değil). `tests/test_kurulum.py` bölümdeki dosya/komutların var olduğunu, beklenen cevapların (15.03.2027 Pazartesi, 107.401,5) gerçek araçlarla aynı olduğunu ve ayar adlarının config.ornek.yaml'da olduğunu denetler.
+
+## Durum (2026-12-26 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -226,4 +232,6 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 
 | Resmi tatiller + iş günü (`asistan/araclar/tatiller.py`, `tarih_hesapla` `is_gunu_ekle`/`tatiller`, config `ek_tatiller`) ve `kur.bat :mk_pencere` | Yazıldı | pytest 18 yeni test (`tests/test_tatiller.py` 15 + `test_ollama_klasor.py` 3: 2027 listesi Diyanet'le aynı, 2027 tüm yıl 261 Pzt-Cuma → 250 iş günü (elle de sayıldı), Mart 2027 20 iş günü, ileri/geri iş günü ekleme fark ile tutarlı, tahmini/bilinmeyen yıl uyarısı, config doğrulama; yardımcı `deger` çıktısı, kur.bat statik); ajan + MockLLM ile config'li uçtan uca bir çağrı. **Gerçek modelle ve Windows PC'de test edilmedi**; 2028-2030 bayram tarihleri tahmin |
 
-Toplam: 743 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+| model_sec "iş günü" görevi + KURULUM.md "İlk 10 dakika" | Yazıldı | pytest 18 yeni test (`test_model_sec.py` 15: tarih biçimleri kabul/ret, görev beklentisi gerçek `tarih_hesapla` ile aynı, iyi sahte model 100 puan, saf cevap 0 sonuç puanı; `test_kurulum.py` 3: bölüm başta, dosyalar/komutlar var, beklenen cevaplar gerçek araçlarla aynı, ayar adları). **Gerçek modelle ve Windows PC'de test edilmedi**; "İlk 10 dakika"daki beklenen sonuçlar sahte modelle yapılan testlere dayanır |
+
+Toplam: 761 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

@@ -8,7 +8,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import httpx
@@ -55,6 +55,8 @@ class IyiModel:
             c = AracCagrisi("yuzde_hesapla", {"islem": "ekle", "a": 2500, "b": 20})
         elif "dönüm" in m:
             c = AracCagrisi("birim_cevir", {"deger": 3, "kaynak": "dönüm", "hedef": "m2"})
+        elif "iş günü" in m:
+            c = AracCagrisi("tarih_hesapla", {"islem": "is_gunu_ekle", "baslangic": "05.03.2027", "gun": 3})
         elif "kaç gün" in m:
             c = AracCagrisi("tarih_hesapla", {"islem": "fark", "baslangic": "15.01.2027", "bitis": "01.03.2027"})
         elif m.startswith("Not al"):
@@ -135,7 +137,7 @@ def test_gorev_seti_sabit_ve_araclar_kayitli():
 
     adlar = {a.ad for a in tum_araclar()}
     gorevler = ms.gorev_seti()
-    assert len(gorevler) == 12 and len({g.ad for g in gorevler}) == 12
+    assert len(gorevler) == 13 and len({g.ad for g in gorevler}) == 13
     for g in gorevler:
         assert set(g.araclar) <= adlar, g.ad
     assert any(not g.araclar for g in gorevler)  # araçsız sohbet görevi var (gereksiz araç cezası)
@@ -153,7 +155,7 @@ def test_kotu_model_dusuk_puan_ve_iyi_secilir():
     iyi = ms.model_olc("iyi", IyiModel(), saat=Saat())
     kotu = ms.model_olc("kotu", KotuModel(), saat=Saat(0.1))
     # Sadece sohbet görevinde araç (40) + sonuç (40) alır; Türkçe değil.
-    assert kotu.puan == round(80 / 12, 1)
+    assert kotu.puan == round(80 / 13, 1)
     assert kotu.gpu_orani is None
     assert ms.en_iyi([kotu, iyi]).model == "iyi"
 
@@ -186,7 +188,7 @@ def test_gorev_hatasi_olcumu_durdurmaz():
     s = ms.model_olc("yarim", YarimBozuk(), saat=Saat())
     birim = next(g for g in s.gorevler if g.gorev == "birim")
     assert birim.puan == 0 and birim.durum == "hata" and "Ollama koptu" in birim.hata
-    assert sum(1 for g in s.gorevler if g.puan == 100) == 11
+    assert sum(1 for g in s.gorevler if g.puan == 100) == 12
 
 
 def test_yanlis_arac_puan_almaz():
@@ -428,3 +430,39 @@ def test_cli_hata_durumlari(ortam, tmp_path, capsys):
 def test_cli_varsayilan_adaylar():
     assert ms.ADAY_MODELLER == ("qwen2.5:7b-instruct", "qwen3:8b", "llama3.1:8b")
     ayarlari_dogrula({"kok_dizin": "D:\\Asistan", "izinli_klasorler": ["D:\\"], "model": ms.ADAY_MODELLER[1]})
+
+
+# ------------------------------------------------------------------ iş günü görevi
+@pytest.mark.parametrize("metin", [
+    "3 iş günü sonrası 15.03.2027 Pazartesi.", "15.3.2027", "Cevap: 15/03/2027", "2027-03-15",
+    "15 Mart 2027 Pazartesi", "15 MART", "Sonuç 15 Mart'ta.",
+])
+def test_tarih_geciyor(metin):
+    assert ms.tarih_geciyor(metin, date(2027, 3, 15))
+
+
+@pytest.mark.parametrize("metin", ["10.03.2027", "115.03.2027", "15.03.20271", "15.03", "", "15 Martın", "25 Mart"])
+def test_tarih_gecmiyor(metin):
+    assert not ms.tarih_geciyor(metin, date(2027, 3, 15))
+
+
+def test_is_gunu_gorevi_gercek_hesapla_ayni():
+    """Görevin beklenen cevabı (15.03.2027) gerçek tarih_hesapla çıktısıyla aynı; tatilsiz saf cevap puan almaz."""
+    from types import SimpleNamespace
+    from asistan.araclar.hesap import tarih_hesapla
+
+    r = tarih_hesapla(SimpleNamespace(ek_tatiller=()), "is_gunu_ekle", "05.03.2027", gun=3)
+    assert r["sonuc_tr"] == "15.03.2027"
+    g = next(x for x in ms.gorev_seti() if x.ad == "iş günü")
+    assert g.araclar == ("tarih_hesapla",)
+    with __import__("tempfile").TemporaryDirectory() as t:
+        iyi = ms.gorev_calistir(IyiModel(), g, Path(t), Saat())
+    assert iyi.puan == 100 and iyi.cagrilan_araclar == ["tarih_hesapla"]
+
+    class Saf(KotuModel):
+        def sohbet(self, mesajlar, araclar=None):
+            return LLMYaniti(icerik="3 iş günü sonrası 10.03.2027 Çarşamba olur.")
+
+    with __import__("tempfile").TemporaryDirectory() as t:
+        saf = ms.gorev_calistir(Saf(), g, Path(t), Saat())
+    assert saf.sonuc_puani == 0 and saf.arac_puani == 0

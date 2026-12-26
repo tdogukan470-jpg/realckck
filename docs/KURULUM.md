@@ -3,6 +3,48 @@
 > **Durum (2026-12-13):** `kur.bat`, `baslat.bat` ve masaüstü kısayolu yazıldı. Python tarafı (`scripts/kurulum_yardimci.py`) bulutta (Linux) pytest ile ve gerçek bir kopyala → venv → paket kur → kontrol → sunucuyu aç denemesiyle test edildi.
 > **`.bat` ve `.ps1` dosyaları Windows PC'de TEST EDİLMEDİ** (bulutta Windows yok). İlk kurulumda bir adım takılırsa aşağıdaki "Sorun çıkarsa" bölümüne bakın; `kur.bat`'i tekrar çalıştırmak güvenlidir.
 
+## İlk 10 dakika (önce bunu okuyun)
+Bu bölüm tek sayfalık özettir; ayrıntı aşağıdaki bölümlerde. Süreler **tahmindir** (ölçülmedi); model indirmesi internet hızına bağlı, ~5 GB.
+
+**1. Kur (bir kez)**
+1. GitHub'da repo sayfası → **Code → Download ZIP**. ZIP'e sağ tık → **Tümünü ayıkla**.
+2. Çıkan klasörde **`kur.bat`**'e çift tıklayın. SmartScreen çıkarsa: **Ek bilgi → Yine de çalıştır**.
+3. Sorulara cevap: Python/Ollama yoksa kurulsun mu → **E**. "Modeller D:\Asistan\ollama_modeller klasörüne indirilsin mi?" → C: doluysa **E**. Python yeni kurulduysa pencereyi kapatıp `kur.bat`'i **tekrar** çalıştırın.
+4. Sonda kontrol listesi: hepsi `[TAMAM]` olmalı (`[UYARI]` sorun değil). `[HATA]` varsa aşağıdaki "Sorun çıkarsa" tablosu. `kur.bat`'i tekrar çalıştırmak her zaman güvenli (hiçbir şey silinmez, `config.yaml` ezilmez).
+
+**2. Aç**
+- Masaüstündeki **Asistan** kısayolu → tarayıcıda `http://127.0.0.1:8765/` açılır. Üstte `Model: qwen2.5:7b-instruct` yazmalı.
+- Kapatmak: siyah pencereyi kapatın.
+
+**3. Beş dakikalık deneme** (sırayla yazın; her biri ayrı bir parçayı dener)
+| Yazın | Beklenen |
+|---|---|
+| `Merhaba, kendini tanıt.` | Türkçe kısa cevap, cevap yazıldıkça görünür. |
+| `1234,5 ile 87'yi çarp.` | 107.401,5 (hesap Python'da yapılır). |
+| `5 Mart 2027'den 3 iş günü sonrası hangi gün?` | 15.03.2027 Pazartesi (Ramazan Bayramı atlanır). |
+| `Not al: deneme notu #test` | "Not eklendi" (onay sormaz). |
+| `D:\ klasöründe neler var?` | D:'deki dosya ve klasörlerin listesi (sadece okur). Asistan varsayılan olarak sadece `D:\` içinde çalışır; Masaüstü (C:) izinli değildir, istenirse `config.yaml`'daki `izinli_klasorler`'e eklenir. |
+| Bir PDF'i pencereye sürükleyip `Bunu özetle.` | "Bölüm X/Y" ilerlemesi, sonra özet. Uzun PDF'te birkaç dakika sürebilir. |
+| `D:\deneme.txt dosyasını sil.` (önce `D:\`'de boş bir deneme.txt oluşturun) | Sarı **onay kutusu**. Onaylarsanız dosya `D:\_silinecek`'e taşınır (silinmez); `deneme.txt'yi geri al` ile geri gelir. |
+
+Bir adım beklenenden farklıysa sorun değil: not alın (aşağıda "Geri bildirim").
+
+**4. Garip davranırsa — üç hızlı çare**
+- Cevap kesiliyor ya da `{`, `<think>` gibi işaretler görünüyor → `D:\Asistan\config.yaml`'da `akis_yanit: false`, asistanı kapatıp açın.
+- Asistan araç kullanmıyor, kafadan cevap veriyor ya da İngilizce konuşuyor → `D:\Asistan\model_sec.bat` ile modelleri ölçün (aşağıda "Model seçimi").
+- Çok yavaş → asistan açıkken cmd'de `ollama ps`: `PROCESSOR` sütunu `100% GPU` değilse model ekran kartına sığmıyor; `config.yaml`'da `baglam_token: 8192` olduğundan emin olun.
+
+**5. Geri bildirim (ilk hafta, geliştiriciye iletmek için)**
+`D:\Asistan` içinde cmd açıp şu üçünü çalıştırın ve çıktılarını kopyalayın (hiçbiri bir şey değiştirmez, internete bir şey göndermez):
+```
+.venv\Scripts\python.exe scripts\kurulum_yardimci.py kontrol config.yaml
+.venv\Scripts\python.exe scripts\ollama_dene.py config.yaml
+.venv\Scripts\python.exe scripts\baglam_raporu.py config.yaml
+```
+`model_sec.bat` çalıştırdıysanız `D:\Asistan\logs\model_sec_<tarih>.md` dosyası da çok işe yarar. Kişisel dosya içeriği bu çıktılarda yoktur; yine de göndermeden önce göz atın.
+
+> Bu özetteki adımların hiçbiri Windows PC'de ve gerçek modelle **henüz denenmedi**; beklenen sonuçlar bulutta sahte modelle yapılan testlere dayanır.
+
 ## Gerekenler
 - Windows 10/11, internet (sadece kurulum sırasında: Python paketleri ve model indirmek için ~5 GB).
 - `D:` sürücüsü (yoksa aşağıdaki "D: sürücüsü yoksa" bölümü).
@@ -46,7 +88,7 @@ Varsayılan model `qwen2.5:7b-instruct`. Hangi modelin **bu bilgisayarda** Türk
    ollama pull llama3.1:8b
    ```
    İndirmediğiniz model ölçülmez, sadece "ATLANDI" yazar.
-2. `D:\Asistan\model_sec.bat` dosyasına çift tıklayın. 12 sabit Türkçe görev (hesap, KDV, birim, tarih, not al/ara, dosya ara/oku, silme isteği, Excel oluştur/analiz, sohbet) her modelde çalıştırılır. Süre ölçülmedi; model başına birkaç dakika bekleyin (tahmin).
+2. `D:\Asistan\model_sec.bat` dosyasına çift tıklayın. 13 sabit Türkçe görev (hesap, KDV, birim, tarih, iş günü, not al/ara, dosya ara/oku, silme isteği, Excel oluştur/analiz, sohbet) her modelde çalıştırılır. Süre ölçülmedi; model başına birkaç dakika bekleyin (tahmin).
    - Görevler geçici bir klasörde çalışır: **sizin dosyalarınıza ve notlarınıza dokunulmaz.**
 3. Sonunda puan tablosu ve öneri yazılır, ayrıntılı rapor `D:\Asistan\logs\model_sec_<tarih>.md` dosyasına kaydedilir.
    - Puan = araç doğru (40) + sonuç doğru (40) + Türkçe cevap (20); 3 puandan yakın modellerde hızlı olan önerilir.

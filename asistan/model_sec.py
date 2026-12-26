@@ -170,14 +170,38 @@ def _excel_dogru(s: AjanSonucu, kh: KumHavuzu) -> bool:
     return all(any(abs(x - beklenen) < 0.01 for x in sayilar) for beklenen in (5000, 1250.5, 800))
 
 
+_AYLAR = ("ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos", "eylül", "ekim", "kasım",
+          "aralık")
+
+
+def tarih_geciyor(metin: str, hedef: date) -> bool:
+    """Cevapta hedef tarih geçiyor mu: 15.03.2027, 15.3.2027, 15/03/2027, 2027-03-15 ya da "15 Mart (2027)".
+
+    Yıl yazılmadan "15 Mart" de kabul edilir (model yılı tekrarlamayabilir); "15.03" tek başına kabul edilmez.
+    """
+    m = metin.replace("İ", "i").replace("I", "ı").lower()
+    g, a, y = hedef.day, hedef.month, hedef.year
+    desenler = [
+        rf"(?<!\d)0?{g}[./-]0?{a}[./-]{y}(?!\d)",
+        rf"(?<!\d){y}-0?{a}-0?{g}(?!\d)",
+        rf"(?<!\d)0?{g}\s+{_AYLAR[a - 1]}(?!\w)",
+    ]
+    return any(re.search(d, m) for d in desenler)
+
+
 def gorev_seti() -> list[Gorev]:
-    """Sabit Türkçe görev seti. Değiştirilirse eski raporlarla karşılaştırma bozulur."""
+    """Sabit Türkçe görev seti (13 görev; "iş günü" 2026-12-26 eklendi). Değiştirilirse eski raporlarla
+    karşılaştırma bozulur."""
     return [
         Gorev("çarpma", "1234,5 ile 87'yi çarpar mısın?", ("hesapla",), _cevapta(107401.5)),
         Gorev("KDV", "2500 TL'ye %20 KDV eklersem kaç TL olur?", ("yuzde_hesapla", "hesapla"), _cevapta(3000)),
         Gorev("birim", "3 dönüm kaç metrekare eder?", ("birim_cevir", "hesapla"), _cevapta(3000)),
         Gorev("tarih", "15.01.2027 ile 01.03.2027 arasında kaç gün var?", ("tarih_hesapla",),
               _cevapta((date(2027, 3, 1) - date(2027, 1, 15)).days)),
+        # 5 Mart 2027 Cuma; 8 Mart arife (iş günü), 9-11 Mart Ramazan Bayramı -> 3. iş günü 15.03.2027 Pazartesi.
+        # Tatilleri bilmeyen cevap 10.03.2027 olur ve puan alamaz.
+        Gorev("iş günü", "5 Mart 2027'den itibaren 3 iş günü sonrası hangi tarih? Resmi tatilleri de hesaba kat.",
+              ("tarih_hesapla",), lambda s, kh: tarih_geciyor(s.cevap, date(2027, 3, 15))),
         Gorev("not al", "Not al: cuma saat 10'da dişçi randevum var #sağlık", ("not_ekle",), _not_eklendi),
         Gorev("not ara", "Ahmet ustanın telefon numarası neydi? Notlarıma bak.", ("notlari_ara",),
               lambda s, kh: "123 45 67" in s.cevap or "1234567" in s.cevap.replace(" ", ""), _hazir_not),
