@@ -547,6 +547,23 @@ def ollama_klasor_komutu(islem: str, hedef: Path) -> int:
 
 
 # ---------------------------------------------------------------- komut satiri
+def arguman_yolu(ham: str) -> str:
+    """cmd'den gelen yol argümanını temizler.
+
+    Windows'ta `"D:\\"` gibi ters bölüyle biten tırnaklı argüman Python'a `D:"` olarak
+    gelir (ters bölü tırnağı kaçırır). Sondaki tırnak ve boşluklar atılır.
+    """
+    return ham.strip().rstrip('"').strip()
+
+
+def surucu_koku_mu(yol: str) -> bool:
+    """`D:`, `D:\\`, `D:/` gibi bir sürücü kökü mü? (Linux'ta '/' de kök sayılır.)"""
+    p = PureWindowsPath(yol)
+    if p.drive and str(p).rstrip("\\/") == p.drive.rstrip("\\/"):
+        return True
+    return yol.strip() in ("/", "\\")
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -568,6 +585,12 @@ def main(argv: list[str] | None = None) -> int:
         if a.komut == "kur":
             if not python_uygun():
                 raise KurulumHatasi(f"Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} veya üstü gerekli.")
+            a.hedef = arguman_yolu(a.hedef)
+            a.kaynak = arguman_yolu(a.kaynak)
+            if surucu_koku_mu(a.hedef):
+                raise KurulumHatasi(
+                    f"Sürücünün köküne ({a.hedef}) kurulmaz; bir klasör verin, örnek: kur.bat D:\\Asistan"
+                )
             hedef = Path(a.hedef)
             surucu = PureWindowsPath(a.hedef).drive
             if os.name == "nt" and surucu and not Path(surucu + "\\").exists():

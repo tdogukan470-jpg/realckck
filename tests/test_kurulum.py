@@ -394,3 +394,110 @@ def test_ilk10_dakika_ayar_adlari_config_ornekte_var():
     for anahtar in ("akis_yanit", "baglam_token", "izinli_klasorler"):
         assert anahtar in bolum and anahtar in ornek, anahtar
     assert ornek["baglam_token"] == 8192 and ornek["model"] in bolum
+
+
+# ------------------------------------------------------------------ Windows sağlamlaştırma (2026-12-27)
+@pytest.mark.parametrize("ham, beklenen", [
+    ('D:"', "D:"),                      # cmd: "D:\" -> Python'a D:" gelir
+    ('D:\\Asistan"', "D:\\Asistan"),
+    (" D:\\Asistan ", "D:\\Asistan"),
+    ("C:\\Users\\Doğukan\\Asistan", "C:\\Users\\Doğukan\\Asistan"),
+])
+def test_arguman_yolu_sondaki_tirnagi_atar(ham, beklenen):
+    assert ky.arguman_yolu(ham) == beklenen
+
+
+@pytest.mark.parametrize("yol, kok", [
+    ("D:", True), ("D:\\", True), ("d:/", True), ("/", True),
+    ("D:\\Asistan", False), ("D:\\Asistan\\", False), ("E:\\Yapay Zekâ\\Asistan", False),
+])
+def test_surucu_koku_mu(yol, kok):
+    assert ky.surucu_koku_mu(yol) is kok
+
+
+def test_kur_surucu_kokune_kurmaz(tmp_path, capsys):
+    kaynak = _sahte_repo(tmp_path / "repo")
+    for hedef in ('D:"', "D:\\", "/"):
+        assert ky.main(["kur", "--kaynak", str(kaynak), "--hedef", hedef]) == 2
+        assert "köküne" in capsys.readouterr().out
+
+
+def test_kur_sondaki_tirnakli_hedefle_calisir(tmp_path, capsys):
+    kaynak = _sahte_repo(tmp_path / "repo")
+    hedef = tmp_path / "Asistan"
+    assert ky.main(["kur", "--kaynak", str(kaynak) + '"', "--hedef", str(hedef) + '"']) == 0
+    assert (hedef / "config.yaml").is_file()
+
+
+def test_yardimci_komutlari_turkce_bosluklu_parantezli_yolda_uctan_uca(tmp_path):
+    """kur.bat'in sirayla cagirdigi alt komutlar, ayri surecte, zor bir yol ile."""
+    zor = tmp_path / "Doğukan Turan" / "İndirilenler (1)" / "realckck-main"
+    kaynak = _sahte_repo(zor)
+    hedef = tmp_path / "Yapay Zekâ & Araçlar" / "Asistan"
+    betik = str(KOK / "scripts" / "kurulum_yardimci.py")
+
+    def calis(*arg, ortam=None):
+        import os
+        env = dict(os.environ, PYTHONUTF8="1", **(ortam or {}))
+        return subprocess.run([sys.executable, betik, *arg], capture_output=True, text=True,
+                              encoding="utf-8", timeout=60, env=env)
+
+    r = calis("kur", "--kaynak", str(kaynak) + "/.", "--hedef", str(hedef))  # kur.bat: KAYNAK=%~dp0.
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = calis("model", str(hedef / "config.yaml"))
+    assert r.returncode == 0 and r.stdout.strip() == "qwen2.5:7b-instruct", r.stdout + r.stderr
+    modeller = tmp_path / "boş modeller"
+    r = calis("ollama_klasor", "durum", "--hedef", str(hedef), ortam={"OLLAMA_MODELS": str(modeller)})
+    assert r.returncode in (0, 1, 10), r.stdout + r.stderr
+    assert "Traceback" not in r.stdout + r.stderr
+    r = calis("ollama_klasor", "hazirla", "--hedef", str(hedef))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (hedef / "ollama_modeller").is_dir()
+    r = calis("ollama_klasor", "deger", "--hedef", str(hedef), ortam={"OLLAMA_MODELS": str(modeller)})
+    assert r.returncode == 0 and r.stdout.strip() == str(modeller), r.stdout + r.stderr
+    # kontrol: Ollama yok -> anlasilir HATA satiri ve 1, cokme (3) degil
+    r = calis("kontrol", str(hedef / "config.yaml"))
+    assert r.returncode in (0, 1), r.stdout + r.stderr
+    assert "Beklenmeyen hata" not in r.stdout and "Traceback" not in r.stderr
+    # ikinci kur: hicbir sey silinmez, config korunur
+    (hedef / "config.yaml").write_text((hedef / "config.yaml").read_text(encoding="utf-8") + "\n# elle\n",
+                                       encoding="utf-8")
+    r = calis("kur", "--kaynak", str(kaynak), "--hedef", str(hedef))
+    assert r.returncode == 0 and "korundu" in r.stdout
+    assert (hedef / "config.yaml").read_text(encoding="utf-8").endswith("# elle\n")
+
+
+def _kur_satirlari() -> list[str]:
+    return (KOK / "kur.bat").read_text(encoding="ascii").splitlines()
+
+
+def test_kur_bat_zip_icinden_calistirma_korumasi_ilk_islemden_once():
+    satirlar = _kur_satirlari()
+    koruma = next(i for i, s in enumerate(satirlar) if "goto kaynak_eksik" in s)
+    ilk_is = next(i for i, s in enumerate(satirlar) if "kurulum_yardimci.py" in s and not s.startswith(("rem", "if not exist")))
+    assert koruma < ilk_is
+    for gerekli in ("scripts\\kurulum_yardimci.py", "requirements.txt", "asistan\\__init__.py"):
+        assert any(gerekli in s and "goto kaynak_eksik" in s for s in satirlar), gerekli
+    metin = "\n".join(satirlar)
+    bolum = metin[metin.index(":kaynak_eksik"):metin.index(":hata")]
+    assert "Tumunu ayikla" in bolum and "exit /b 1" in bolum
+
+
+def test_kur_bat_hedef_normallestirme():
+    metin = "\n".join(_kur_satirlari())
+    assert 'for %%I in ("%HEDEF%\\.") do set "HEDEF=%%~fI"' in metin
+    assert 'if "%HEDEF:~-1%"=="\\" set "HEDEF=%HEDEF%Asistan"' in metin
+
+
+@pytest.mark.parametrize("ad", BAT_DOSYALARI)
+def test_bat_cmd_tuzaklari(ad):
+    """Yolda bosluk, parantez (Program Files (x86)), & ya da ! olunca bozulan kaliplar olmasin."""
+    for satir in (KOK / ad).read_text(encoding="ascii").splitlines():
+        kod = satir.strip()
+        if kod.lower().startswith("rem"):
+            continue
+        assert "EnableDelayedExpansion" not in kod, "yolda ! olunca bozulur"
+        assert not kod.endswith("("), f"cok satirli ( ) blogu: icindeki %YOL% parantezle bozulur: {satir}"
+        # yol degiskenleri her zaman tirnak icinde
+        temiz = re.sub(r'"[^"]*"', '""', kod)
+        assert not re.search(r"%(HEDEF|KAYNAK|OLLAMA|MKLASOR|OLLAMA_MODELS|LOCALAPPDATA)%", temiz), satir

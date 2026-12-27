@@ -60,7 +60,7 @@ from ..araclar.hafiza import bilgi_ekle, bilgi_geri_al, bilgi_unut, bilgiler, ha
 from ..araclar.kayit import ArgumanHatasi
 from ..araclar.etiketler import arac_etiketi, argumanlari_etiketle
 from ..config import Ayarlar
-from ..guvenlik import IzinHatasi, guvenli_yol
+from ..guvenlik import IzinHatasi, aygit_adi_mi, guvenli_yol
 from ..islem_log import islem_kaydet
 from ..sohbet_kayit import AZAMI_GORUNUM, SohbetDeposu, kimlik_gecerli_mi, yeni_kimlik
 
@@ -70,9 +70,6 @@ AZAMI_MESAJ = 20_000
 AZAMI_SOHBET = 50  # bellekte tutulan sohbet sayısı
 OZET_KARAKTER = 300
 
-_WINDOWS_YASAK_ADLAR = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {
-    f"LPT{i}" for i in range(1, 10)
-}
 
 
 class SohbetIstegi(BaseModel):
@@ -115,8 +112,7 @@ def dosya_adi_temizle(ad: str) -> str:
     ad = ad.strip().strip(".").strip()
     if not ad:
         ad = "dosya"
-    kok = ad.split(".")[0].upper()
-    if kok in _WINDOWS_YASAK_ADLAR:
+    if aygit_adi_mi(ad):
         ad = "_" + ad
     if len(ad) > 150:
         nokta = ad.rfind(".")

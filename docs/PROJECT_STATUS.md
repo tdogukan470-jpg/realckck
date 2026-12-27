@@ -20,6 +20,7 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Göreli yollar reddedilir; yollar `resolve()` ile çözülür, `..` ve kısayol (symlink) ile dışarı kaçış engellenir. Windows karşılaştırması büyük/küçük harf duyarsız (`os.path.normcase`).
 - `ollama_url` sadece 127.0.0.1/localhost/::1 olabilir; `sunucu_host` sadece 127.0.0.1.
 - Yedekler `D:\Asistan\yedekler\YYYY-MM-DD\SSDDss_ad.uzanti`, asla ezilmez (_1, _2 eki).
+- (2026-12-27) `guvenli_yol()` her yolu önce `windows_ad_denetimi()`'nden geçirir (her platformda, metin denetimi): aygıt adları (`NUL`, `CON`, `PRN`, `AUX`, `COM0-9`, `LPT0-9`, `COM¹²³`, `CONIN$`/`CONOUT$`, uzantılı hâlleri dahil — `NUL`'a taşınan dosya yok olur, yani dolaylı silme olurdu), sürücü harfi dışındaki `:` (NTFS gizli veri akışı), `< > " | ? *` ve kontrol karakterleri, nokta/boşlukla biten parça (Windows kırpar, başka dosyayı gösterir), `\\?\` ve `\\.\` aygıt yolları reddedilir. Web yükleme ad temizleyicisi aynı aygıt listesini kullanır. Bilinen boşluk: 8.3 kısa adlar (`D:\ASISTA~1`) için Windows'ta `resolve()`'un uzun ada çevirdiği varsayılıyor — **PC'de doğrulanmadı**.
 
 ## Araç döngüsü kararları (2026-12-07)
 - Ollama `/api/chat`, `stream=false`, `temperature=0.2`, `num_ctx=8192` (6 GB VRAM için tahmini makul değer, ölçülmedi). `trust_env=False`: sistem proxy'si yerel isteği yönlendirmesin. Yerel olmayan adres istemcide de reddedilir.
@@ -234,4 +235,6 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 
 | model_sec "iş günü" görevi + KURULUM.md "İlk 10 dakika" | Yazıldı | pytest 18 yeni test (`test_model_sec.py` 15: tarih biçimleri kabul/ret, görev beklentisi gerçek `tarih_hesapla` ile aynı, iyi sahte model 100 puan, saf cevap 0 sonuç puanı; `test_kurulum.py` 3: bölüm başta, dosyalar/komutlar var, beklenen cevaplar gerçek araçlarla aynı, ayar adları). **Gerçek modelle ve Windows PC'de test edilmedi**; "İlk 10 dakika"daki beklenen sonuçlar sahte modelle yapılan testlere dayanır |
 
-Toplam: 761 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+| Windows sağlamlaştırma: `windows_ad_denetimi` (aygıt adı / `:` akış / yasak karakter / sondaki nokta / `\\?\`), `kur.bat` ZIP-içinden-çalıştırma koruması + hedef normalleştirme (sondaki `\`, sürücü kökü → `<sürücü>\Asistan`) + echo'da tırnaklı yol, `kurulum_yardimci` `arguman_yolu`/`surucu_koku_mu`, kısayol betiğinde Unicode masaüstü yedek yolu | Yazıldı | pytest 67 yeni test (`test_guvenlik.py` +48, `test_kurulum.py` +19: zor yolda — `Doğukan Turan\İndirilenler (1)`, `Yapay Zekâ & Araçlar` — alt süreçle kur→model→ollama_klasor durum/hazirla/deger→kontrol→ikinci kur; .bat'te çok satırlı blok/DelayedExpansion/tırnaksız yol değişkeni yok). **Windows PC'de test edilmedi** (`cmd` `%%~fI`/`%VAR:~-1%`, PowerShell yedek yolu bulutta çalıştırılamadı). |
+
+Toplam: 828 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

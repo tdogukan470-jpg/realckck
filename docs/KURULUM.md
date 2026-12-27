@@ -119,6 +119,7 @@ kur.bat C:\Asistan
 - Hedef `C:` ise asistanın dokunabileceği klasörler **bütün C:\ değil**, sadece `Belgeler`, `Masaüstü` ve `İndirilenler` olur (güvenlik için).
 - Hedef `D:` / `E:` gibi ayrı bir sürücüyse o sürücünün tamamı (`D:\`) izinlidir; `D:\Asistan`'ın kendisi araçlara her zaman kapalıdır.
 - İzinli klasörleri sonradan `config.yaml`'daki `izinli_klasorler` listesinden değiştirebilirsiniz.
+- Sadece sürücü harfi verirseniz (`kur.bat E:\`) kurulum sürücünün köküne değil `E:\Asistan` klasörüne yapılır. Sondaki `\` önemli değil (`kur.bat C:\Asistan\` = `C:\Asistan`). Klasör adında boşluk varsa tırnak kullanın: `kur.bat "E:\Yapay Zeka\Asistan"`. (Windows PC'de test edilmedi.)
 
 ## Ayar dosyası (`D:\Asistan\config.yaml`)
 - Not Defteri ile açın, değiştirin, **UTF-8** olarak kaydedin (Türkçe karakterler için).
@@ -163,6 +164,7 @@ Beklenen son satır: `BAŞARILI: model aracı doğru çağırdı.` `BAŞARISIZ` 
 | Ekranda | Ne yapmalı |
 |---|---|
 | `Python 3.11 veya ustu bulunamadi` | E deyip winget ile kurun ya da python.org'dan kurun ("Add python.exe to PATH" işaretli). Sonra pencereyi kapatıp `kur.bat`'i tekrar çalıştırın. |
+| `Kurulum dosyalari bu klasorde bulunamadi` | `kur.bat`'i ZIP'in içinden çalıştırdınız. ZIP'e sağ tık → **Tümünü ayıkla**, sonra çıkan klasördeki `kur.bat`. Hiçbir şey değişmemiştir. |
 | `D: sürücüsü bu bilgisayarda yok` | Yukarıdaki "D: sürücüsü yoksa" bölümü. |
 | `pip` hatası (paketler kurulamadı) | İnternet bağlantısını kontrol edip `kur.bat`'i tekrar çalıştırın. |
 | `Ollama bulunamadi` | E deyip winget ile kurun ya da ollama.com/download. Sonra `kur.bat`'i tekrar çalıştırın. |
@@ -172,6 +174,7 @@ Beklenen son satır: `BAŞARILI: model aracı doğru çağırdı.` `BAŞARISIZ` 
 | Model indirme yarıda kaldı | `kur.bat`'i tekrar çalıştırın (kaldığı yerden devam eder). |
 | `Kisayol olusturulamadi` | Önemli değil; `D:\Asistan\baslat.bat`'e sağ tık → Gönder → Masaüstü (kısayol oluştur). |
 | Tarayıcıda sayfa açılmıyor | Siyah pencerede hata var mı bakın. Başka bir program 8765 portunu kullanıyorsa `config.yaml`'da `sunucu_port: 8766` yapın. |
+| Asistan bir dosya adını reddediyor: "aygıt adı", "':' olamaz", "nokta ya da boşlukla bitemez" | Bilerek: `NUL`, `CON`, `COM1` gibi adlar Windows'ta aygıttır (`NUL`'a taşınan dosya yok olur), `:` gizli veri akışı oluşturur, sondaki nokta/boşluğu Windows siler. Başka bir ad isteyin (örnek: `nul.txt` ya da `con.docx` yerine `bos.txt`, `konsol.docx`). |
 | Türkçe karakterler siyah pencerede bozuk | Sadece görünüm sorunu; tarayıcıdaki arayüz etkilenmez. |
 | Cevap yazılırken kesiliyor, garip işaretler (`{`, `<think>`) görünüyor ya da asistan dosya işlemlerini hiç yapmıyor | `D:\Asistan\config.yaml`'ı Not Defteri ile açıp `akis_yanit: true` satırını `akis_yanit: false` yapın, asistanı kapatıp açın. Cevaplar yazıldıkça değil, bitince bir seferde gelir. |
 

@@ -1,15 +1,20 @@
-"""Yol denetimi ve yedekleme. Tüm dosya araçları buradan geçmek ZORUNDA.
+r"""Yol denetimi ve yedekleme. Tüm dosya araçları buradan geçmek ZORUNDA.
 
 Kurallar (değiştirilemez):
 - Araçlar sadece config'teki izinli klasörlerin içinde çalışır.
-- Yasaklı klasörler (en az: kok_dizin = D:\\Asistan) izinli klasörün içinde olsa bile kapalıdır.
+- Yasaklı klasörler (en az: kok_dizin = D:\Asistan) izinli klasörün içinde olsa bile kapalıdır.
 - Göreli yol, '..' ile dışarı kaçma ve kısayol (symlink/junction) ile dışarı kaçma engellenir.
 - Üzerine yazmadan önce yedek alınır (yedekle()).
+- Windows'a özgü tehlikeli adlar her platformda reddedilir (windows_ad_denetimi()):
+  NTFS gizli akışı (`rapor.txt:gizli`), aygıt adları (`NUL`, `CON.txt`: NUL'a taşınan
+  dosya yok olur = silme), \\?\ ve \\.\ ile başlayan aygıt yolları, sonu nokta/boşlukla biten
+  parçalar (Windows sessizce kırpar, başka dosyayı gösterir) ve yasak karakterler.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -35,6 +40,47 @@ def icinde_mi(yol: str, kok: str, yolmodul=os.path) -> bool:
         return False
 
 
+# Windows aygıt adları: uzantılı hâlleri de (NUL.txt, "con .docx") aygıta gider.
+WINDOWS_AYGIT_ADLARI = frozenset(
+    {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+    | {f"COM{i}" for i in "0123456789¹²³"}
+    | {f"LPT{i}" for i in "0123456789¹²³"}
+)
+_YASAK_KARAKTER = re.compile(r'[<>"|?*\x00-\x1f]')
+
+
+def aygit_adi_mi(parca: str) -> bool:
+    """Yol parçası Windows'ta bir aygıta (NUL, CON, COM1 ...) mı gider?"""
+    kok = parca.split(".")[0].rstrip(" ").upper()
+    return kok in WINDOWS_AYGIT_ADLARI
+
+
+def windows_ad_denetimi(ham: str) -> None:
+    """Windows'ta tehlikeli/yanıltıcı yolu reddeder (IzinHatasi). Platformdan bağımsız metin denetimi."""
+    if ham.startswith(("\\\\?\\", "\\\\.\\", "//?/", "//./")):
+        raise IzinHatasi(f"Aygıt yolu (\\\\?\\ ya da \\\\.\\) kullanılamaz: {ham}")
+    govde = ham
+    if len(govde) >= 2 and govde[1] == ":" and govde[0].isalpha():
+        govde = govde[2:]  # sürücü harfindeki iki nokta serbest
+    if ":" in govde:
+        raise IzinHatasi(
+            f"Yolda ':' olamaz (Windows'ta gizli veri akışı oluşturur): {ham}"
+        )
+    if _YASAK_KARAKTER.search(govde):
+        raise IzinHatasi(f'Yolda Windows\'un kabul etmediği karakter var (< > " | ? * ya da kontrol karakteri): {ham}')
+    for parca in re.split(r"[\\/]+", govde):
+        if parca in ("", ".", ".."):
+            continue
+        if parca != parca.rstrip(" ."):
+            raise IzinHatasi(
+                f"Dosya/klasör adı nokta ya da boşlukla bitemez (Windows bunu kırpar): '{parca}'"
+            )
+        if aygit_adi_mi(parca):
+            raise IzinHatasi(
+                f"'{parca}' Windows'ta ayrılmış bir aygıt adı (NUL, CON, COM1 ...); dosya adı olarak kullanılamaz."
+            )
+
+
 def _coz(yol: str | Path) -> Path:
     # strict=False: henüz var olmayan hedef dosyalar için de çalışır.
     # resolve() kısayolları ve '..' parçalarını çözer, böylece dışarı kaçış görünür olur.
@@ -48,6 +94,7 @@ def guvenli_yol(yol: str | Path, ayarlar: Ayarlar) -> Path:
         raise IzinHatasi("Boş yol verildi.")
     if not Path(ham).is_absolute() and not os.path.isabs(ham):
         raise IzinHatasi(f"Tam yol gerekli (örnek: D:\\Belgeler\\rapor.docx), verilen: {ham}")
+    windows_ad_denetimi(ham)
 
     cozulmus = _coz(ham)
     s = str(cozulmus)

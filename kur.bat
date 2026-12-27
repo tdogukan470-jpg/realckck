@@ -12,11 +12,19 @@ set "PYTHONUTF8=1"
 set "KAYNAK=%~dp0."
 set "HEDEF=%~1"
 if "%HEDEF%"=="" set "HEDEF=D:\Asistan"
-for %%I in ("%HEDEF%") do set "HEDEF=%%~fI"
+rem Sondaki ters bolu atilir (D:\Asistan\ yerine D:\Asistan); "\." eki kok disinda onu kirpar.
+for %%I in ("%HEDEF%\.") do set "HEDEF=%%~fI"
+rem Surucu koku verildiyse (kur.bat D:\) icine Asistan klasoru acilir; koke kurulmaz.
+if "%HEDEF:~-1%"=="\" set "HEDEF=%HEDEF%Asistan"
+
+rem ZIP'in icinden cift tiklanirsa Windows sadece bu dosyayi gecici klasore cikarir.
+if not exist "%KAYNAK%\scripts\kurulum_yardimci.py" goto kaynak_eksik
+if not exist "%KAYNAK%\requirements.txt" goto kaynak_eksik
+if not exist "%KAYNAK%\asistan\__init__.py" goto kaynak_eksik
 
 echo.
 echo  ==== ASISTAN KURULUMU ====
-echo  Kurulacak yer: %HEDEF%
+echo  Kurulacak yer: "%HEDEF%"
 echo.
 
 rem ---------- 1) Python 3.11+ ----------
@@ -123,12 +131,20 @@ if errorlevel 1 goto hata
 echo.
 echo  ==== KURULUM TAMAM ====
 echo  Asistani acmak icin masaustundeki "Asistan" kisayoluna ya da
-echo  %HEDEF%\baslat.bat dosyasina cift tiklayin.
+echo  "%HEDEF%\baslat.bat" dosyasina cift tiklayin.
 echo.
 choice /c EH /m "Asistan simdi acilsin mi? E=Evet H=Hayir"
 if errorlevel 2 exit /b 0
 start "Asistan" "%HEDEF%\baslat.bat"
 exit /b 0
+
+:kaynak_eksik
+echo.
+echo [HATA] Kurulum dosyalari bu klasorde bulunamadi: "%KAYNAK%"
+echo ZIP dosyasinin icinden calistirdiysaniz: ZIP'e sag tiklayin, "Tumunu ayikla" deyin,
+echo sonra cikan klasordeki kur.bat dosyasini calistirin. Hicbir sey degistirilmedi.
+pause
+exit /b 1
 
 :hata
 echo.
@@ -157,7 +173,7 @@ if errorlevel 1 goto mk_uyari
 setx OLLAMA_MODELS "%MKLASOR%" >nul
 if errorlevel 1 goto mk_uyari
 set "OLLAMA_MODELS=%MKLASOR%"
-echo        OLLAMA_MODELS = %MKLASOR% (kullanici ortam degiskeni olarak kaydedildi)
+echo        OLLAMA_MODELS = "%MKLASOR%" (kullanici ortam degiskeni olarak kaydedildi)
 ".venv\Scripts\python.exe" scripts\kurulum_yardimci.py ollama_klasor eski --hedef "%HEDEF%"
 if errorlevel 1 goto mk_yeniden
 choice /c EH /m "Eski modeller yeni klasore KOPYALANSIN mi? E=Evet H=Hayir (H: gerekirse yeniden indirilir)"
