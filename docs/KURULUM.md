@@ -1,6 +1,6 @@
 # KURULUM (Windows, adım adım)
 
-> **Durum (2026-12-13):** `kur.bat`, `baslat.bat` ve masaüstü kısayolu yazıldı. Python tarafı (`scripts/kurulum_yardimci.py`) bulutta (Linux) pytest ile ve gerçek bir kopyala → venv → paket kur → kontrol → sunucuyu aç denemesiyle test edildi.
+> **Durum (2026-12-28):** Bütün özellikler yazıldı. Python tarafı bulutta (Linux) 839 otomatik testle ve "ZIP indirmiş gibi" temiz bir kopyadan uçtan uca denendi: kurulum → yeni Python ortamı → `requirements.txt` → `python -m asistan.web` → sohbet → onay kutusu → dosya taşındı (sahte modelle). Döndüğünüzde PC'de elle denenecekler tek sayfada: [`DONUS_KONTROL_LISTESI.md`](DONUS_KONTROL_LISTESI.md).
 > **`.bat` ve `.ps1` dosyaları Windows PC'de TEST EDİLMEDİ** (bulutta Windows yok). İlk kurulumda bir adım takılırsa aşağıdaki "Sorun çıkarsa" bölümüne bakın; `kur.bat`'i tekrar çalıştırmak güvenlidir.
 
 ## İlk 10 dakika (önce bunu okuyun)
@@ -193,6 +193,6 @@ Beklenen son satır: `BAŞARILI: model aracı doğru çağırdı.` `BAŞARISIZ` 
 - Notların Markdown dökümü: `D:\Asistan\veri\disa_aktarim\`.
 - Arayüze sürüklenen dosyaların kopyaları: `D:\Asistana_Gelenler\` (`config.yaml`'da `yukleme_klasoru`). Yarım kalan yüklemeler: `D:\Asistan\veri\gecici\*.yarim` (elle silinebilir).
 - İşlem geçmişi: `D:\Asistan\logs\islem_gecmisi.jsonl` (kurulumlar da `kurulum:kopyala` olarak yazılır).
-  Her model çağrısı da buraya `"islem": "llm_cagrisi"` satırı olarak yazılır: `prompt_eval_count` modele giden gerçek token sayısıdır. Bir satırda `baglam_uyarisi` görürsen model bağlamı (varsayılan 8192 token) dolmuş demektir; uzun sohbetlerde "Yeni sohbet" aç ya da belgeyi `belge_ozetle` ile özetlet.
+  Her model çağrısı da buraya `"islem": "llm_cagrisi"` satırı olarak yazılır: `prompt_eval_count` modele giden gerçek token sayısıdır. Bir satırda `baglam_uyarisi` görürseniz model bağlamı (varsayılan 8192 token) dolmuş demektir; uzun sohbetlerde "Yeni sohbet" açın ya da belgeyi `belge_ozetle` ile özetletin.
 - Üzerine yazılan dosyaların yedekleri: `D:\Asistan\yedekler\` (kurulum güncellemelerinin yedekleri `yedekler\kurulum_<tarih>\`).
 - Python ortamı: `D:\Asistan\.venv\`. Modeller: kurulumda E dediyseniz `D:\Asistan\ollama_modeller\`, yoksa Ollama'nın kendi klasörü `%USERPROFILE%\.ollama\models` (bkz. "Modeller C: yerine D: altına"). Asistanın dosya araçları `D:\Asistan` altına hiç dokunamaz; model klasörü de buna dahil.

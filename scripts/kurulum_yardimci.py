@@ -39,6 +39,7 @@ KOPYALANACAKLAR = (
     "config.ornek.yaml",
     "kur.bat",
     "baslat.bat",
+    "model_sec.bat",
 )
 # Hedefte kullaniciya ait olan, kurulumun asla dokunmadigi ogeler.
 KORUNANLAR = ("config.yaml", "veri", "logs", "yedekler", ".venv", "ollama_modeller")

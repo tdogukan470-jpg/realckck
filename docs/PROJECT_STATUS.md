@@ -195,7 +195,14 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Görev seti değiştiği için 2026-12-26 öncesi model_sec raporlarıyla puan karşılaştırması bozulur (hiç gerçek rapor yok, sorun değil).
 - `docs/KURULUM.md` başına tek sayfalık "İlk 10 dakika": kur, aç, 7 deneme cümlesi + beklenen sonuç, 3 hızlı çare, geri bildirim için 3 komut. Deneme cümleleri varsayılan izinli klasöre (`D:\`) göre (Masaüstü C:'de, varsayılan izinli değil). `tests/test_kurulum.py` bölümdeki dosya/komutların var olduğunu, beklenen cevapların (15.03.2027 Pazartesi, 107.401,5) gerçek araçlarla aynı olduğunu ve ayar adlarının config.ornek.yaml'da olduğunu denetler.
 
-## Durum (2026-12-26 sonu)
+## Son kontrol turu (2026-12-28)
+- "ZIP indirmiş gibi" kurulum denendi: `git archive HEAD` → Türkçe adlı klasör → `kurulum_yardimci kur` → yeni venv → `pip install -r requirements.txt` (6 sn, ölçüldü, bulutta) → kurulu kopyada GERÇEK `python -m asistan.web config.yaml` (OllamaLLM + uvicorn) + sahte Ollama HTTP sunucusu + Chromium: sohbet (akışlı), taşıma isteği → onay kutusu → Onayla → dosya taşındı, işlem logu + `llm_cagrisi` (num_ctx 8192, 27 araç tanımı), yenilemede geçmiş geri geldi, konsol hatası yok.
+- **Bulunan kırık:** `model_sec.bat` `KOPYALANACAKLAR`'da yoktu → `D:\Asistan`'a hiç kopyalanmıyordu; KURULUM.md ise `D:\Asistan\model_sec.bat` diyordu. Eklendi.
+- Kalıcı koruma `tests/test_temiz_kurulum.py` (11 test): repo kökündeki her öge kopyalanıyor; belgelerdeki `D:\Asistan\…` yolları, `.bat` ve `scripts\*` dosyaları var; requirements.txt eksik/fazla paket yok (AST ile içe aktarma taraması; playwright sadece bulut denemesi); "Sorun çıkarsa" tablosundaki ekran mesajları kodda var; kurulu kopyada alt süreç sunucu uçtan uca; Linux'ta 127.0.0.2'den bağlanılamıyor (sadece 127.0.0.1); dönüş listesi açık PC maddelerini kapsıyor. Test kaynağı sadece `KOPYALANACAKLAR`'ı kopyalar (PC'de `D:\Asistan` içinden pytest çalıştırılırsa `ollama_modeller` kopyalanmaz).
+- Not: arayüzün CSP'si (`script-src 'self' 'unsafe-inline'`, eval yok) Playwright'ın metin `wait_for_function`'ını engelliyor; test betikleri Python tarafında yoklama yapmalı (kod sorunu değil).
+- `docs/DONUS_KONTROL_LISTESI.md`: Doğukan dönünce PC'de sırayla elle denenecek 30 madde (A kurulum, B açılış, C model/bağlam, D araçlar gerçek modelle, E pytest + gönderilecekler), her biri beklenen sonuç ve ✗ ise ne gönderileceğiyle.
+
+## Durum (2026-12-28 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -237,4 +244,6 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 
 | Windows sağlamlaştırma: `windows_ad_denetimi` (aygıt adı / `:` akış / yasak karakter / sondaki nokta / `\\?\`), `kur.bat` ZIP-içinden-çalıştırma koruması + hedef normalleştirme (sondaki `\`, sürücü kökü → `<sürücü>\Asistan`) + echo'da tırnaklı yol, `kurulum_yardimci` `arguman_yolu`/`surucu_koku_mu`, kısayol betiğinde Unicode masaüstü yedek yolu | Yazıldı | pytest 67 yeni test (`test_guvenlik.py` +48, `test_kurulum.py` +19: zor yolda — `Doğukan Turan\İndirilenler (1)`, `Yapay Zekâ & Araçlar` — alt süreçle kur→model→ollama_klasor durum/hazirla/deger→kontrol→ikinci kur; .bat'te çok satırlı blok/DelayedExpansion/tırnaksız yol değişkeni yok). **Windows PC'de test edilmedi** (`cmd` `%%~fI`/`%VAR:~-1%`, PowerShell yedek yolu bulutta çalıştırılamadı). |
 
-Toplam: 828 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+| Temiz kurulum denetimi (`tests/test_temiz_kurulum.py`) + `docs/DONUS_KONTROL_LISTESI.md` | Yazıldı | pytest 11 yeni test; bulutta git archive → kur → yeni venv → pip → `python -m asistan.web` + sahte Ollama + Chromium elle. **Windows PC'de test edilmedi** |
+
+Toplam: 839 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
