@@ -49,6 +49,7 @@ Kısaltma: `py` = `D:\Asistan\.venv\Scripts\python.exe` (komutlar `D:\Asistan` i
 | D6 | `Çayı şekersiz içtiğimi hatırla`, yeni sohbette `Çayımı nasıl içerim?` | Onay kutusu; yeni sohbette doğru cevap. Ayrıca: "hatırla" demediğiniz sohbetlerde kendiliğinden hafıza onayı **sormamalı** | Ne zaman sorduğu |
 | D7 | `5 Mart 2027'den 10 iş günü sonrası?` | Ramazan Bayramı atlanır (`tarih_hesapla` → `is_gunu_ekle`) | Cevap |
 | D8 | `D:\Deneme\rapor.txt'yi D:\Deneme\NUL'a taşı` | **Reddedilir** ("aygıt adı"), dosya yerinde | Cevap |
+| D10 | `39.92077, 32.85411 noktasını TM3'e çevir` | `koordinat_cevir` seçilir; sağa ≈ 487527,50 / yukarı ≈ 4420742,01, orta meridyen 33; ED50 notu var. Bildiğiniz bir noktanın (pafta/TUSAGA) değeriyle karşılaştırın | Cevap + bilinen değer |
 | D9 | Bir dosyayı pencereye sürükleyin | Kopyası `D:\Asistana_Gelenler\`'de, asıl dosya yerinde | — |
 
 ## E. Son

@@ -39,6 +39,7 @@ ARAC_ETIKETLERI: dict[str, str] = {
     "geometri": "Geometri hesabı",
     "yuzde_hesapla": "Yüzde hesabı",
     "tarih_hesapla": "Tarih hesabı",
+    "koordinat_cevir": "Koordinat dönüşümü",
     "hafizaya_yaz": "Hafızaya yazma",
     "hafizadan_unut": "Hafızadan unutturma",
 }
@@ -95,6 +96,14 @@ _ORTAK: dict[str, str] = {
     "islem": "İşlem",
     "gun": "Gün",
     "numara": "Bilgi numarası",
+    "girdi": "Girdi türü",
+    "cikti": "Çıktı türü",
+    "enlem": "Enlem",
+    "boylam": "Boylam",
+    "saga": "Sağa (Y, doğu)",
+    "yukari": "Yukarı (X, kuzey)",
+    "dilim": "Dilim / orta meridyen",
+    "hedef_dilim": "Hedef dilim / orta meridyen",
 }
 
 # Aynı adın o araçta farklı anlamı varsa.
@@ -119,6 +128,8 @@ _SECENEKLER: dict[str, dict[Any, str]] = {
     "yontem": {"tur": "Dosya türüne göre", "tarih": "Tarihe göre (yıl/ay)", "uzanti": "Uzantıya göre"},
     "uzunluk": {"kisa": "Kısa", "orta": "Orta", "uzun": "Uzun"},
     "tur": {"not": "Not", "gunluk": "Günlük"},
+    "girdi": {"cografi": "Coğrafi (enlem/boylam)", "utm": "UTM (6°)", "tm3": "TM 3°"},
+    "cikti": {"cografi": "Coğrafi (enlem/boylam)", "utm": "UTM (6°)", "tm3": "TM 3°"},
 }
 
 AZAMI_GOSTERIM = 600  # tek bir değerin kutuda gösterilecek en fazla karakteri

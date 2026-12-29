@@ -202,7 +202,14 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Not: arayüzün CSP'si (`script-src 'self' 'unsafe-inline'`, eval yok) Playwright'ın metin `wait_for_function`'ını engelliyor; test betikleri Python tarafında yoklama yapmalı (kod sorunu değil).
 - `docs/DONUS_KONTROL_LISTESI.md`: Doğukan dönünce PC'de sırayla elle denenecek 30 madde (A kurulum, B açılış, C model/bağlam, D araçlar gerçek modelle, E pytest + gönderilecekler), her biri beklenen sonuç ve ✗ ise ne gönderileceğiyle.
 
-## Durum (2026-12-28 sonu)
+## Koordinat dönüşümü kararı (2026-12-29)
+- **Karar: pyproj yerine bağımlılıksız saf Python** (`asistan/araclar/koordinat.py`). Gerekçe: gereken tek şey aynı elipsoitte Transversal Merkatör; pyproj + PROJ veritabanı kuruluma ~30 MB (tahmin, ölçülmedi) ve Windows tekerleği bağımlılığı ekler. Krüger serisi 6. derece (Karney 2011).
+- **Ölçülen (bulut):** pyproj 3.8 ile rastgele 3000×2 noktada (enlem 30-46°, orta meridyenden ±3,5°) en büyük fark 3,7·10⁻⁹ m; gidiş-dönüş 3,6·10⁻¹⁴°. EPSG:5253-5259 (TUREF / TM27-TM45) ve EPSG:326xx (WGS84 / UTM) ile 5 şehir noktası mm altı aynı; bu değerler teste SABİT yazıldı (PC'de pyproj gerekmez).
+- Kapsam: coğrafi (ondalık derece) ↔ UTM (dilim 1-60, k0 0,9996) ↔ TM3 (orta meridyen 3'ün katı, k0 1), sağa öteleme 500.000 m, kuzey yarım küre. GRS80 = WGS84 kabul (fark < 1 mm). **Desteklenmeyen (bilerek, açık hata):** ED50 / datum dönüşümü, güney yarım küre, DMS girişi (önce `hesapla` ile ondalığa), dilim önekli sağa değeri (36487532).
+- Adlar: Türkiye'de Y = sağa, X = yukarı olduğu için şemada x/y yok, `saga`/`yukari` var. Değer aralığı denetimi yer değiştirmiş sağa/yukarı ve enlem/boylamı yakalar.
+- Araç tanımı +615 karakter (≈180 token) → toplam 10.336; `test_baglam` sınırı 9.800 → 10.400 bilinçli olarak yükseltildi (8192 token bağlamın ~%2'si). Gerçek modelin aracı seçmesi **PC'de test edilmedi**.
+
+## Durum (2026-12-29 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -246,4 +253,6 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 
 | Temiz kurulum denetimi (`tests/test_temiz_kurulum.py`) + `docs/DONUS_KONTROL_LISTESI.md` | Yazıldı | pytest 11 yeni test; bulutta git archive → kur → yeni venv → pip → `python -m asistan.web` + sahte Ollama + Chromium elle. **Windows PC'de test edilmedi** |
 
-Toplam: 839 pytest testi geçiyor + 1 bilinçli xfail (27 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+| Koordinat dönüşümü (`asistan/araclar/koordinat.py`, `koordinat_cevir`: coğrafi ↔ UTM ↔ TM3, GRS80) | Yazıldı | pytest 31 yeni test (`tests/test_koordinat.py`: EPSG/pyproj'dan sabit 5 nokta mm altı, gidiş-dönüş 2000 nokta, pyproj varsa rastgele 2000 nokta, 13 hata durumu, ajan + MockLLM hata→düzeltme). **Gerçek modelle ve Windows PC'de test edilmedi** |
+
+Toplam: 870 pytest testi geçiyor + 1 bilinçli xfail (28 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
