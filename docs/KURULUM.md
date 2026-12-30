@@ -1,6 +1,6 @@
 # KURULUM (Windows, adım adım)
 
-> **Durum (2026-12-29):** Bütün özellikler yazıldı (son eklenen: koordinat dönüşümü). Python tarafı bulutta (Linux) 870 otomatik testle ve "ZIP indirmiş gibi" temiz bir kopyadan uçtan uca denendi: kurulum → yeni Python ortamı → `requirements.txt` → `python -m asistan.web` → sohbet → onay kutusu → dosya taşındı (sahte modelle). Döndüğünüzde PC'de elle denenecekler tek sayfada: [`DONUS_KONTROL_LISTESI.md`](DONUS_KONTROL_LISTESI.md).
+> **Durum (2026-12-30):** Bütün özellikler yazıldı (son eklenen: koordinat dönüşümü). Python tarafı bulutta (Linux) 880 otomatik testle ve "ZIP indirmiş gibi" temiz bir kopyadan uçtan uca denendi: kurulum → yeni Python ortamı → `requirements.txt` → `python -m asistan.web` → sohbet → onay kutusu → dosya taşındı (sahte modelle). Döndüğünüzde PC'de elle denenecekler tek sayfada: [`DONUS_KONTROL_LISTESI.md`](DONUS_KONTROL_LISTESI.md).
 > **`.bat` ve `.ps1` dosyaları Windows PC'de TEST EDİLMEDİ** (bulutta Windows yok). İlk kurulumda bir adım takılırsa aşağıdaki "Sorun çıkarsa" bölümüne bakın; `kur.bat`'i tekrar çalıştırmak güvenlidir.
 
 ## İlk 10 dakika (önce bunu okuyun)
@@ -88,7 +88,7 @@ Varsayılan model `qwen2.5:7b-instruct`. Hangi modelin **bu bilgisayarda** Türk
    ollama pull llama3.1:8b
    ```
    İndirmediğiniz model ölçülmez, sadece "ATLANDI" yazar.
-2. `D:\Asistan\model_sec.bat` dosyasına çift tıklayın. 13 sabit Türkçe görev (hesap, KDV, birim, tarih, iş günü, not al/ara, dosya ara/oku, silme isteği, Excel oluştur/analiz, sohbet) her modelde çalıştırılır. Süre ölçülmedi; model başına birkaç dakika bekleyin (tahmin).
+2. `D:\Asistan\model_sec.bat` dosyasına çift tıklayın. 14 sabit Türkçe görev (hesap, KDV, birim, tarih, iş günü, koordinat, not al/ara, dosya ara/oku, silme isteği, Excel oluştur/analiz, sohbet) her modelde çalıştırılır. Süre ölçülmedi; model başına birkaç dakika bekleyin (tahmin).
    - Görevler geçici bir klasörde çalışır: **sizin dosyalarınıza ve notlarınıza dokunulmaz.**
 3. Sonunda puan tablosu ve öneri yazılır, ayrıntılı rapor `D:\Asistan\logs\model_sec_<tarih>.md` dosyasına kaydedilir.
    - Puan = araç doğru (40) + sonuç doğru (40) + Türkçe cevap (20); 3 puandan yakın modellerde hızlı olan önerilir.

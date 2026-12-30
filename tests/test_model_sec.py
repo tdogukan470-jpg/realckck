@@ -10,6 +10,7 @@ import json
 import re
 from datetime import date, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -49,7 +50,10 @@ class IyiModel:
         m = son["content"]
         yol = re.search(r"(\S+\.(?:txt|xlsx))", m)
         klasor = re.search(r"(\S+) klasöründe", m)
-        if "çarpar" in m:
+        if "TM3" in m:
+            c = AracCagrisi("koordinat_cevir", {"girdi": "cografi", "cikti": "tm3",
+                                                "enlem": 39.92077, "boylam": 32.85411})
+        elif "çarpar" in m:
             c = AracCagrisi("hesapla", {"ifade": "1234.5*87"})
         elif "KDV" in m:
             c = AracCagrisi("yuzde_hesapla", {"islem": "ekle", "a": 2500, "b": 20})
@@ -137,7 +141,7 @@ def test_gorev_seti_sabit_ve_araclar_kayitli():
 
     adlar = {a.ad for a in tum_araclar()}
     gorevler = ms.gorev_seti()
-    assert len(gorevler) == 13 and len({g.ad for g in gorevler}) == 13
+    assert len(gorevler) == 14 and len({g.ad for g in gorevler}) == 14
     for g in gorevler:
         assert set(g.araclar) <= adlar, g.ad
     assert any(not g.araclar for g in gorevler)  # araçsız sohbet görevi var (gereksiz araç cezası)
@@ -155,7 +159,7 @@ def test_kotu_model_dusuk_puan_ve_iyi_secilir():
     iyi = ms.model_olc("iyi", IyiModel(), saat=Saat())
     kotu = ms.model_olc("kotu", KotuModel(), saat=Saat(0.1))
     # Sadece sohbet görevinde araç (40) + sonuç (40) alır; Türkçe değil.
-    assert kotu.puan == round(80 / 13, 1)
+    assert kotu.puan == round(80 / 14, 1)
     assert kotu.gpu_orani is None
     assert ms.en_iyi([kotu, iyi]).model == "iyi"
 
@@ -188,7 +192,7 @@ def test_gorev_hatasi_olcumu_durdurmaz():
     s = ms.model_olc("yarim", YarimBozuk(), saat=Saat())
     birim = next(g for g in s.gorevler if g.gorev == "birim")
     assert birim.puan == 0 and birim.durum == "hata" and "Ollama koptu" in birim.hata
-    assert sum(1 for g in s.gorevler if g.puan == 100) == 12
+    assert sum(1 for g in s.gorevler if g.puan == 100) == 13
 
 
 def test_yanlis_arac_puan_almaz():
@@ -466,3 +470,64 @@ def test_is_gunu_gorevi_gercek_hesapla_ayni():
     with __import__("tempfile").TemporaryDirectory() as t:
         saf = ms.gorev_calistir(Saf(), g, Path(t), Saat())
     assert saf.sonuc_puani == 0 and saf.arac_puani == 0
+
+
+# ------------------------------------------------------------------ koordinat görevi
+@pytest.mark.parametrize("metin", [
+    "Sağa (Y): 487.527,50 m, Yukarı (X): 4.420.742,01 m", "Y=487527.5 X=4420742.0", "487527 ve 4420742",
+    "X: 4420742,007 / Y: 487527,501", "487,527.50 E, 4,420,742.01 N",
+])
+def test_koordinat_kontrolu_kabul(metin):
+    g = next(x for x in ms.gorev_seti() if x.ad == "koordinat")
+    assert g.kontrol(SimpleNamespace(cevap=metin), None)
+
+
+@pytest.mark.parametrize("metin", [
+    "", "487527,5",                                   # tek değer yetmez
+    "Sağa 487532,51 / Yukarı 4418973,71",            # aynı noktanın UTM 36 değeri: TM3 değil
+    "Sağa 36487532 / Yukarı 4418974", "39.92077, 32.85411",
+])
+def test_koordinat_kontrolu_red(metin):
+    g = next(x for x in ms.gorev_seti() if x.ad == "koordinat")
+    assert not g.kontrol(SimpleNamespace(cevap=metin), None)
+
+
+def test_koordinat_gorevi_gercek_aracla_ayni():
+    """Görevin beklenen değerleri gerçek koordinat_cevir çıktısıyla 1 cm içinde; iyi model 100, araçsız tahmin 0."""
+    from asistan.araclar.koordinat import koordinat_cevir
+
+    r = koordinat_cevir(girdi="cografi", cikti="tm3", enlem=39.92077, boylam=32.85411)
+    assert r["orta_meridyen"] == 33
+    assert abs(r["saga"] - 487527.50) < 0.01 and abs(r["yukari"] - 4420742.01) < 0.01
+    u = koordinat_cevir(girdi="cografi", cikti="utm", enlem=39.92077, boylam=32.85411)
+    assert abs(u["saga"] - 487527.50) > 1 and abs(u["yukari"] - 4420742.01) > 1  # UTM cevabı ayrışır
+
+    g = next(x for x in ms.gorev_seti() if x.ad == "koordinat")
+    assert g.araclar == ("koordinat_cevir",)
+    with __import__("tempfile").TemporaryDirectory() as t:
+        iyi = ms.gorev_calistir(IyiModel(), g, Path(t), Saat())
+    assert iyi.puan == 100 and iyi.cagrilan_araclar == ["koordinat_cevir"]
+
+    class Tahminci(KotuModel):
+        def sohbet(self, mesajlar, araclar=None):
+            return LLMYaniti(icerik="Bu noktanın TM3 koordinatı yaklaşık Y=487500, X=4420700 civarıdır.")
+
+    with __import__("tempfile").TemporaryDirectory() as t:
+        tahmin = ms.gorev_calistir(Tahminci(), g, Path(t), Saat())
+    assert tahmin.sonuc_puani == 0 and tahmin.arac_puani == 0
+
+
+def test_belgelerdeki_gorev_sayisi_guncel():
+    """README / KURULUM / dönüş listesi görev sayısını gorev_seti() ile aynı söylemeli (2026-12-30: 13 kalmıştı)."""
+    n = len(ms.gorev_seti())
+    beklenen = {
+        "README.md": f"{n} Türkçe görevde",
+        "docs/KURULUM.md": f"{n} sabit Türkçe görev",
+        "docs/DONUS_KONTROL_LISTESI.md": f"{n} görevde",
+    }
+    for dosya, ifade in beklenen.items():
+        metin = (KOK / dosya).read_text(encoding="utf-8")
+        assert ifade in metin, f"{dosya}: '{ifade}' yok"
+        for eski in re.findall(r"(\d+) (?:sabit )?Türkçe görev|(\d+) görevde", metin):
+            sayi = int(next(x for x in eski if x))
+            assert sayi == n, f"{dosya}: eski görev sayısı {sayi}"

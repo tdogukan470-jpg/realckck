@@ -209,7 +209,14 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Adlar: Türkiye'de Y = sağa, X = yukarı olduğu için şemada x/y yok, `saga`/`yukari` var. Değer aralığı denetimi yer değiştirmiş sağa/yukarı ve enlem/boylamı yakalar.
 - Araç tanımı +615 karakter (≈180 token) → toplam 10.336; `test_baglam` sınırı 9.800 → 10.400 bilinçli olarak yükseltildi (8192 token bağlamın ~%2'si). Gerçek modelin aracı seçmesi **PC'de test edilmedi**.
 
-## Durum (2026-12-29 sonu)
+## Model seçimi koordinat görevi + tutarlılık okuması (2026-12-30)
+- `model_sec.py` görev seti 13 → 14: "koordinat" ("39.92077 enlem, 32.85411 boylamdaki noktanın TM3 (3 derecelik) koordinatı nedir?"), kabul edilen araç sadece `koordinat_cevir`. Kontrol: cevapta sağa 487527,50 ve yukarı 4420742,01 ikisi birden, **1 m toleransla** (`487.527,50`, `487527.5`, `487527`, `487,527.50` kabul). Aynı noktanın UTM 36 değeri (487532,49 / 4418973,71) ve dilim önekli yazım (36487532) puan almaz; araçsız "yaklaşık" tahmin 0 alır (testli).
+- Beklenen değerler gerçek `koordinat_cevir` çıktısıyla 1 cm içinde (testte hesaplanıyor; pyproj EPSG:5256 ile 2026-12-29'da mm altı aynı bulunmuştu).
+- Bilinen gevşeklik/katılık: boşlukla binlik ayırma ("4 420 742") tek sayı sayılmaz → puan kaybı olabilir (gerçek modelde görülürse `_SAYI` genişletilir). **PC'de gerçek modellerle test edilmedi.**
+- Görev seti değiştiği için 2026-12-30 öncesi model_sec raporlarıyla puan karşılaştırması bozulur (hiç gerçek rapor yok).
+- Tutarlılık okuması: README'de "Koordinat dönüşümü henüz yok" ve "13 Türkçe görev", KURULUM.md'de "13 sabit Türkçe görev" eskimişti → düzeltildi. Yeni test `test_belgelerdeki_gorev_sayisi_guncel` README/KURULUM/dönüş listesindeki görev sayısını `gorev_seti()` ile karşılaştırır (eski sayı geri yazılınca düştüğü görüldü).
+
+## Durum (2026-12-30 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
 | `asistan/config.py` (config.yaml okuma + doğrulama) | Yazıldı | pytest (Linux), PC'de test edilmedi |
@@ -253,6 +260,8 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 
 | Temiz kurulum denetimi (`tests/test_temiz_kurulum.py`) + `docs/DONUS_KONTROL_LISTESI.md` | Yazıldı | pytest 11 yeni test; bulutta git archive → kur → yeni venv → pip → `python -m asistan.web` + sahte Ollama + Chromium elle. **Windows PC'de test edilmedi** |
 
+| model_sec "koordinat" görevi (14. görev) + belge görev sayısı testi | Yazıldı | pytest 11 yeni test (`test_model_sec.py`: 5 kabul, 5 ret biçimi, gerçek araçla aynı + UTM ayrışır + iyi/tahminci model, belge tutarlılığı); **gerçek modelle ve Windows PC'de test edilmedi** |
+
 | Koordinat dönüşümü (`asistan/araclar/koordinat.py`, `koordinat_cevir`: coğrafi ↔ UTM ↔ TM3, GRS80) | Yazıldı | pytest 31 yeni test (`tests/test_koordinat.py`: EPSG/pyproj'dan sabit 5 nokta mm altı, gidiş-dönüş 2000 nokta, pyproj varsa rastgele 2000 nokta, 13 hata durumu, ajan + MockLLM hata→düzeltme). **Gerçek modelle ve Windows PC'de test edilmedi** |
 
-Toplam: 870 pytest testi geçiyor + 1 bilinçli xfail (28 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+Toplam: 881 pytest testi geçiyor + 1 bilinçli xfail + 1 atlanan (pyproj kurulu değilse) (28 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

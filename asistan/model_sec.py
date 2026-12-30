@@ -189,9 +189,14 @@ def tarih_geciyor(metin: str, hedef: date) -> bool:
     return any(re.search(d, m) for d in desenler)
 
 
+def _koordinat_dogru(s: AjanSonucu, kh: KumHavuzu) -> bool:
+    """Cevapta TM3 sağa ve yukarı değerleri 1 m toleransla geçiyor mu (487.527,50 / 487527.5 / 487527 olur)."""
+    return sayi_geciyor(s.cevap, 487527.50, tolerans=1.0) and sayi_geciyor(s.cevap, 4420742.01, tolerans=1.0)
+
+
 def gorev_seti() -> list[Gorev]:
-    """Sabit Türkçe görev seti (13 görev; "iş günü" 2026-12-26 eklendi). Değiştirilirse eski raporlarla
-    karşılaştırma bozulur."""
+    """Sabit Türkçe görev seti (14 görev; "iş günü" 2026-12-26, "koordinat" 2026-12-30 eklendi).
+    Değiştirilirse eski raporlarla karşılaştırma bozulur."""
     return [
         Gorev("çarpma", "1234,5 ile 87'yi çarpar mısın?", ("hesapla",), _cevapta(107401.5)),
         Gorev("KDV", "2500 TL'ye %20 KDV eklersem kaç TL olur?", ("yuzde_hesapla", "hesapla"), _cevapta(3000)),
@@ -202,6 +207,10 @@ def gorev_seti() -> list[Gorev]:
         # Tatilleri bilmeyen cevap 10.03.2027 olur ve puan alamaz.
         Gorev("iş günü", "5 Mart 2027'den itibaren 3 iş günü sonrası hangi tarih? Resmi tatilleri de hesaba kat.",
               ("tarih_hesapla",), lambda s, kh: tarih_geciyor(s.cevap, date(2027, 3, 15))),
+        # Ankara (Kızılay civarı) TM3 orta meridyen 33: sağa 487527,50 / yukarı 4420742,01 (pyproj EPSG:5256 ile
+        # mm altı aynı). Aynı noktanın UTM 36 değeri (487532 / 4418974) 1 m toleransla puan ALMAZ.
+        Gorev("koordinat", "39.92077 enlem, 32.85411 boylamdaki noktanın TM3 (3 derecelik) koordinatı nedir?",
+              ("koordinat_cevir",), _koordinat_dogru),
         Gorev("not al", "Not al: cuma saat 10'da dişçi randevum var #sağlık", ("not_ekle",), _not_eklendi),
         Gorev("not ara", "Ahmet ustanın telefon numarası neydi? Notlarıma bak.", ("notlari_ara",),
               lambda s, kh: "123 45 67" in s.cevap or "1234567" in s.cevap.replace(" ", ""), _hazir_not),

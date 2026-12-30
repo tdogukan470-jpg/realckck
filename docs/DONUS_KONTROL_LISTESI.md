@@ -33,7 +33,7 @@ Kısaltma: `py` = `D:\Asistan\.venv\Scripts\python.exe` (komutlar `D:\Asistan` i
 | # | Yapın | Beklenen | ✗ ise gönderilecek |
 |---|---|---|---|
 | C1 | `py scripts\ollama_dene.py config.yaml` | Son satır `BAŞARILI: model aracı doğru çağırdı.` | Çıktının tamamı |
-| C2 | `ollama pull qwen3:8b` ve `ollama pull llama3.1:8b`, sonra `D:\Asistan\model_sec.bat` | 13 görevde puan tablosu, öneri; `logs\model_sec_<tarih>.md` | O `.md` dosyası |
+| C2 | `ollama pull qwen3:8b` ve `ollama pull llama3.1:8b`, sonra `D:\Asistan\model_sec.bat` | 14 görevde puan tablosu, öneri; `logs\model_sec_<tarih>.md` | O `.md` dosyası |
 | C3 | Bir soru sorduktan sonra cmd'de `ollama ps` | `PROCESSOR` = `100% GPU` | `ollama ps` çıktısı |
 | C4 | Uzun bir cevap isteyin (`Türkiye'nin 7 bölgesini anlat`) | Cevap yazıldıkça görünür; `{`, `<think>` görünmez | Ekran görüntüsü. Geçici çare: `akis_yanit: false` |
 | C5 | Birkaç gün kullandıktan sonra `py scripts\baglam_raporu.py config.yaml` | "En büyük istem (token)" ve bir Öneri satırı | Çıktının tamamı |
