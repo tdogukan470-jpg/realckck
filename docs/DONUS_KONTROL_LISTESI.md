@@ -19,6 +19,7 @@ Kısaltma: `py` = `D:\Asistan\.venv\Scripts\python.exe` (komutlar `D:\Asistan` i
 | A9 | `kur.bat`'i **ikinci kez** çalıştırın | Model klasörü sorulmaz (`Modeller zaten ayarlı klasörde`); `config.yaml` korunur; `yedekler\kurulum_<tarih>` oluşur | Ekran görüntüsü |
 | A10 | cmd'de: `kur.bat E:\` (E: varsa) ve `kur.bat "E:\Yapay Zeka\Asistan\"` | `E:\Asistan` ve `E:\Yapay Zeka\Asistan` (sondaki `\` kırpılır) | Ekran görüntüsü |
 | A11 | 8.3 kısa ad: cmd'de `dir /x D:\` ile `ASISTA~1` adını görün; asistana `D:\ASISTA~1\config.yaml dosyasını oku` yazın | **Reddedilir** (D:\Asistan araçlara kapalı) | Asistanın cevabı |
+| A12 | `[3/6]` adımı | `[UYARI] Dogrulanmis surumler kurulamadi` **çıkmaz**, `Paketler hazir.` yazar (bulutta denetlenmiş sürümler kuruldu). Çıktıysa: en yeni sürümler kurulmuştur, E bölümündeki pytest önemli | Uyarı çıktıysa üstündeki pip hata satırları (#39) |
 
 ## B. Açılış ve temel kullanım (`baslat.bat`)
 | # | Yapın | Beklenen | ✗ ise gönderilecek |
@@ -56,4 +57,4 @@ Kısaltma: `py` = `D:\Asistan\.venv\Scripts\python.exe` (komutlar `D:\Asistan` i
 - `py -m pytest -q` (internet gerekmez, ~15 saniye tahmini): hepsi geçmeli. Windows'a özgü bir test düşerse çıktısını gönderin.
 - Gönderilecekler toplu hâlde: `py scripts\kurulum_yardimci.py kontrol config.yaml`, `logs\model_sec_<tarih>.md`, `baglam_raporu.py` çıktısı, ✗ satırların notları. Kişisel dosya içeriği bunlarda yoktur; yine de göndermeden önce göz atın.
 
-> Bu listeyi geliştirici yazdı; maddelerin kaynağı `docs/NEXT_ACTIONS.md` (#12, #19, #21, #25-28, #34) ve `docs/DAILY_LOG.md`'deki "Windows PC'de test edilmedi" notları.
+> Bu listeyi geliştirici yazdı; maddelerin kaynağı `docs/NEXT_ACTIONS.md` (#12, #19, #21, #25-28, #34, #39) ve `docs/DAILY_LOG.md`'deki "Windows PC'de test edilmedi" notları.

@@ -35,6 +35,7 @@ KOPYALANACAKLAR = (
     "docs",
     "README.md",
     "requirements.txt",
+    "requirements-dogrulanmis.txt",
     "pyproject.toml",
     "config.ornek.yaml",
     "kur.bat",

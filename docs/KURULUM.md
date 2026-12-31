@@ -1,6 +1,6 @@
 # KURULUM (Windows, adım adım)
 
-> **Durum (2026-12-30):** Bütün özellikler yazıldı (son eklenen: koordinat dönüşümü). Python tarafı bulutta (Linux) 880 otomatik testle ve "ZIP indirmiş gibi" temiz bir kopyadan uçtan uca denendi: kurulum → yeni Python ortamı → `requirements.txt` → `python -m asistan.web` → sohbet → onay kutusu → dosya taşındı (sahte modelle). Döndüğünüzde PC'de elle denenecekler tek sayfada: [`DONUS_KONTROL_LISTESI.md`](DONUS_KONTROL_LISTESI.md).
+> **Durum (2026-12-31):** Bütün özellikler yazıldı (son eklenen: koordinat dönüşümü). Python tarafı bulutta (Linux) 885 otomatik testle ve "ZIP indirmiş gibi" temiz bir kopyadan uçtan uca denendi: kurulum → yeni Python ortamı → `requirements.txt` → `python -m asistan.web` → sohbet → onay kutusu → dosya taşındı (sahte modelle). Döndüğünüzde PC'de elle denenecekler tek sayfada: [`DONUS_KONTROL_LISTESI.md`](DONUS_KONTROL_LISTESI.md).
 > **`.bat` ve `.ps1` dosyaları Windows PC'de TEST EDİLMEDİ** (bulutta Windows yok). İlk kurulumda bir adım takılırsa aşağıdaki "Sorun çıkarsa" bölümüne bakın; `kur.bat`'i tekrar çalıştırmak güvenlidir.
 
 ## İlk 10 dakika (önce bunu okuyun)
@@ -57,7 +57,7 @@ Bir adım beklenenden farklıysa sorun değil: not alın (aşağıda "Geri bildi
 3. `kur.bat` sırayla şunları yapar (her adım ekranda `[1/6]`...`[6/6]` diye görünür):
    1. **Python 3.11+** var mı bakar. Yoksa "winget ile kurulsun mu? E/H" sorar. Python kurulduktan sonra pencereyi kapatıp `kur.bat`'i **tekrar** çalıştırın (yeni PATH ancak yeni pencerede görünür).
    2. Dosyaları **`D:\Asistan`** klasörüne kopyalar ve `D:\Asistan\config.yaml` ayar dosyasını oluşturur (zaten varsa **dokunmaz**).
-   3. `D:\Asistan\.venv` içinde ayrı bir Python ortamı kurar ve paketleri yükler (ilk seferde birkaç dakika).
+   3. `D:\Asistan\.venv` içinde ayrı bir Python ortamı kurar ve paketleri yükler (ilk seferde birkaç dakika). Önce bulutta test edilmiş sürümleri (`requirements-dogrulanmis.txt`) dener; kurulamazsa `[UYARI] Dogrulanmis surumler kurulamadi, en yeni surumler deneniyor...` yazar ve en yeni sürümlerle tekrar dener.
    4. **Ollama** var mı bakar; yoksa winget ile kurmayı teklif eder. Sonra **modellerin nereye ineceğini** sorar (aşağıdaki "Modeller C: yerine D: altına" bölümü). Ollama kapalıysa açar.
    5. Modeli indirir (`config.yaml`'daki `model`, varsayılan `qwen2.5:7b-instruct`, ~4,7 GB). İndirme yarıda kalırsa `kur.bat`'i tekrar çalıştırın; Ollama kaldığı yerden devam eder.
    6. Masaüstüne **"Asistan"** kısayolu koyar ve kontrol listesini yazdırır. Hepsi `[TAMAM]` olmalı (`[UYARI]` kurulumu durdurmaz).
@@ -166,7 +166,7 @@ Beklenen son satır: `BAŞARILI: model aracı doğru çağırdı.` `BAŞARISIZ` 
 | `Python 3.11 veya ustu bulunamadi` | E deyip winget ile kurun ya da python.org'dan kurun ("Add python.exe to PATH" işaretli). Sonra pencereyi kapatıp `kur.bat`'i tekrar çalıştırın. |
 | `Kurulum dosyalari bu klasorde bulunamadi` | `kur.bat`'i ZIP'in içinden çalıştırdınız. ZIP'e sağ tık → **Tümünü ayıkla**, sonra çıkan klasördeki `kur.bat`. Hiçbir şey değişmemiştir. |
 | `D: sürücüsü bu bilgisayarda yok` | Yukarıdaki "D: sürücüsü yoksa" bölümü. |
-| `pip` hatası (paketler kurulamadı) | İnternet bağlantısını kontrol edip `kur.bat`'i tekrar çalıştırın. |
+| `pip` hatası (paketler kurulamadı) | İnternet bağlantısını kontrol edip `kur.bat`'i tekrar çalıştırın. `[UYARI] Dogrulanmis surumler kurulamadi` görüp sonra her şey `[TAMAM]` ise sorun yok (en yeni sürümler kuruldu); yine de `D:\Asistan\.venv\Scripts\python.exe -m pytest -q` ile testleri çalıştırın. |
 | `Ollama bulunamadi` | E deyip winget ile kurun ya da ollama.com/download. Sonra `kur.bat`'i tekrar çalıştırın. |
 | `Ollama 30 saniyede acilmadi` | Bilgisayarı yeniden başlatın; görev çubuğunda lama simgesi görünmeli. Sonra `kur.bat`. |
 | `Model klasoru degistirilemedi` | Kurulum devam eder, modeller C:'ye iner. D: dolu ya da yazılamıyor olabilir; yer açıp `kur.bat`'i tekrar çalıştırın. |

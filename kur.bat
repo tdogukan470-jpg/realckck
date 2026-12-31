@@ -70,8 +70,15 @@ if exist ".venv\Scripts\python.exe" goto venv_var
 %PY% -m venv .venv
 if errorlevel 1 goto hata
 :venv_var
+set "KISIT="
+if exist "requirements-dogrulanmis.txt" set "KISIT=-c requirements-dogrulanmis.txt"
+".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r requirements.txt %KISIT%
+if not errorlevel 1 goto paketler_tamam
+if not defined KISIT goto hata
+echo [UYARI] Dogrulanmis surumler kurulamadi, en yeni surumler deneniyor...
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r requirements.txt
 if errorlevel 1 goto hata
+:paketler_tamam
 echo        Paketler hazir.
 
 rem ---------- 4) Ollama ----------

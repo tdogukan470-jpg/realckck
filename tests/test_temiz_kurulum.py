@@ -350,3 +350,54 @@ def test_donus_kontrol_listesi_var_ve_acik_pc_maddelerini_kapsiyor():
         n for a, b in re.findall(r"#(\d+)-(\d+)", liste) for n in map(str, range(int(a), int(b) + 1))}
     eksik = [n for n in acik_pc if n not in anilan]
     assert not eksik, f"Dönüş listesinde anılmayan açık PC maddeleri: {eksik}"
+
+
+# ------------------------------------------------- requirements-dogrulanmis.txt (2026-12-31)
+def _dogrulanmis() -> dict[str, str]:
+    surumler = {}
+    for satir in (KOK / "requirements-dogrulanmis.txt").read_text(encoding="utf-8").splitlines():
+        satir = satir.split("#")[0].strip()
+        if satir:
+            ad, _, surum = satir.partition("==")
+            assert surum, f"Kısıt dosyasında sadece == kullanılır: {satir!r}"
+            surumler[ad.strip().lower().replace("_", "-")] = surum.strip()
+    return surumler
+
+
+def test_dogrulanmis_surumler_her_dogrudan_paketi_sabitliyor():
+    surumler = _dogrulanmis()
+    eksik = sorted(ad for ad in _gereksinimler() if ad.replace("_", "-") not in surumler)
+    assert not eksik, f"requirements.txt'te olup requirements-dogrulanmis.txt'te sürümü olmayan: {eksik}"
+
+
+def _surum(s: str) -> tuple[int, ...]:
+    return tuple(int(re.match(r"\d+", p).group()) for p in s.split("."))
+
+
+def test_dogrulanmis_surumler_ascii_ve_alt_sinirlara_uyuyor():
+    metin = (KOK / "requirements-dogrulanmis.txt").read_bytes()
+    metin.decode("ascii")  # Windows'ta pip yerel kod sayfasıyla okusa da bozulmasın
+    surumler = _dogrulanmis()
+    for satir in (KOK / "requirements.txt").read_text(encoding="utf-8").splitlines():
+        satir = satir.split("#")[0].strip()
+        if ">=" in satir:
+            ad, alt = (s.strip() for s in satir.split(">="))
+            assert _surum(surumler[ad.lower()]) >= _surum(alt), satir
+
+
+def test_kur_bat_dogrulanmis_surumleri_dener_sonra_en_yeniye_duser():
+    satirlar = [s.strip() for s in (KOK / "kur.bat").read_text(encoding="ascii").splitlines()]
+    pip = [i for i, s in enumerate(satirlar) if "-m pip install" in s]
+    assert len(pip) == 2, pip
+    assert satirlar[pip[0]].endswith("-r requirements.txt %KISIT%")
+    assert 'set "KISIT=-c requirements-dogrulanmis.txt"' in satirlar[pip[0] - 1]
+    assert satirlar[pip[0] + 1] == "if not errorlevel 1 goto paketler_tamam"
+    assert satirlar[pip[0] + 2] == "if not defined KISIT goto hata"
+    assert satirlar[pip[1]].endswith("-r requirements.txt")
+    assert satirlar[pip[1] + 1] == "if errorlevel 1 goto hata"
+    assert ":paketler_tamam" in satirlar[pip[1] + 2]
+
+
+def test_dogrulanmis_surumler_kuruluma_kopyalaniyor():
+    from scripts.kurulum_yardimci import KOPYALANACAKLAR
+    assert "requirements-dogrulanmis.txt" in KOPYALANACAKLAR
