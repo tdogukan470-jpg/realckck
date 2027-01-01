@@ -3,7 +3,7 @@
 Bulutta Windows ve gerçek model yoktu. Aşağıdaki her madde kodda yazıldı ve Linux'ta sahte modelle test edildi, ama **Windows PC'de ve gerçek modelle hiç denenmedi**. Sırayla yapın, her satırın yanına ✓ ya da ✗ koyun. ✗ olanlar için "Gönderilecek" sütunundakini not edin: düzeltme için yeter.
 Toplam süre tahmini 1-2 saat (çoğu model indirme beklemesi). Tahmin, ölçülmedi.
 
-Kısaltma: `py` = `D:\Asistan\.venv\Scripts\python.exe` (komutlar `D:\Asistan` içinde açılmış cmd'de çalıştırılır).
+Komutlar `D:\Asistan` içinde açılmış cmd'de, **tam olarak yazıldığı gibi** çalıştırılır. `py` ya da `python` yazmayın: onlar sistem Python'unu açar, asistanın paketleri ise sadece `.venv\Scripts\python.exe` içinde kuruludur (yoksa `ModuleNotFoundError` çıkar).
 
 ## A. Kurulum (`kur.bat`) — NEXT_ACTIONS #19, #34
 | # | Yapın | Beklenen | ✗ ise gönderilecek |
@@ -33,11 +33,11 @@ Kısaltma: `py` = `D:\Asistan\.venv\Scripts\python.exe` (komutlar `D:\Asistan` i
 ## C. Model ve bağlam — NEXT_ACTIONS #21, #26, #28
 | # | Yapın | Beklenen | ✗ ise gönderilecek |
 |---|---|---|---|
-| C1 | `py scripts\ollama_dene.py config.yaml` | Son satır `BAŞARILI: model aracı doğru çağırdı.` | Çıktının tamamı |
+| C1 | `.venv\Scripts\python.exe scripts\ollama_dene.py config.yaml` | Son satır `BAŞARILI: model aracı doğru çağırdı.` | Çıktının tamamı |
 | C2 | `ollama pull qwen3:8b` ve `ollama pull llama3.1:8b`, sonra `D:\Asistan\model_sec.bat` | 14 görevde puan tablosu, öneri; `logs\model_sec_<tarih>.md` | O `.md` dosyası |
 | C3 | Bir soru sorduktan sonra cmd'de `ollama ps` | `PROCESSOR` = `100% GPU` | `ollama ps` çıktısı |
 | C4 | Uzun bir cevap isteyin (`Türkiye'nin 7 bölgesini anlat`) | Cevap yazıldıkça görünür; `{`, `<think>` görünmez | Ekran görüntüsü. Geçici çare: `akis_yanit: false` |
-| C5 | Birkaç gün kullandıktan sonra `py scripts\baglam_raporu.py config.yaml` | "En büyük istem (token)" ve bir Öneri satırı | Çıktının tamamı |
+| C5 | Birkaç gün kullandıktan sonra `.venv\Scripts\python.exe scripts\baglam_raporu.py config.yaml` | "En büyük istem (token)" ve bir Öneri satırı | Çıktının tamamı |
 
 ## D. Araçlar gerçek modelle — NEXT_ACTIONS #12, #25, #27
 | # | Yapın | Beklenen | ✗ ise gönderilecek |
@@ -48,13 +48,13 @@ Kısaltma: `py` = `D:\Asistan\.venv\Scripts\python.exe` (komutlar `D:\Asistan` i
 | D4 | `D:\Deneme klasörünü düzenle` | Önce öneri, onay kutusunda dosya → klasör listesi; onaydan sonra sadece onlar taşınır | Ekran görüntüsü |
 | D5 | `D:\Deneme\a.txt dosyasını sil`, sonra `a.txt'yi geri al` | `D:\_silinecek`'e gider (silinmez), sonra yerine döner | — |
 | D6 | `Çayı şekersiz içtiğimi hatırla`, yeni sohbette `Çayımı nasıl içerim?` | Onay kutusu; yeni sohbette doğru cevap. Ayrıca: "hatırla" demediğiniz sohbetlerde kendiliğinden hafıza onayı **sormamalı** | Ne zaman sorduğu |
-| D7 | `5 Mart 2027'den 10 iş günü sonrası?` | Ramazan Bayramı atlanır (`tarih_hesapla` → `is_gunu_ekle`) | Cevap |
+| D7 | `5 Mart 2027'den 10 iş günü sonrası?` | **24.03.2027 Çarşamba**; 9-11 Mart Ramazan Bayramı atlanır (`tarih_hesapla` → `is_gunu_ekle`). 19.03.2027 yazarsa tatilleri atlamamıştır | Cevap |
 | D8 | `D:\Deneme\rapor.txt'yi D:\Deneme\NUL'a taşı` | **Reddedilir** ("aygıt adı"), dosya yerinde | Cevap |
-| D10 | `39.92077, 32.85411 noktasını TM3'e çevir` | `koordinat_cevir` seçilir; sağa ≈ 487527,50 / yukarı ≈ 4420742,01, orta meridyen 33; ED50 notu var. Bildiğiniz bir noktanın (pafta/TUSAGA) değeriyle karşılaştırın | Cevap + bilinen değer |
 | D9 | Bir dosyayı pencereye sürükleyin | Kopyası `D:\Asistana_Gelenler\`'de, asıl dosya yerinde | — |
+| D10 | `39.92077, 32.85411 noktasını TM3'e çevir` | `koordinat_cevir` seçilir; sağa ≈ 487527,50 / yukarı ≈ 4420742,01, orta meridyen 33; ED50 notu var. Bildiğiniz bir noktanın (pafta/TUSAGA) değeriyle karşılaştırın | Cevap + bilinen değer |
 
 ## E. Son
-- `py -m pytest -q` (internet gerekmez, ~15 saniye tahmini): hepsi geçmeli. Windows'a özgü bir test düşerse çıktısını gönderin.
-- Gönderilecekler toplu hâlde: `py scripts\kurulum_yardimci.py kontrol config.yaml`, `logs\model_sec_<tarih>.md`, `baglam_raporu.py` çıktısı, ✗ satırların notları. Kişisel dosya içeriği bunlarda yoktur; yine de göndermeden önce göz atın.
+- `.venv\Scripts\python.exe -m pytest -q` (internet gerekmez, ~15 saniye tahmini): hepsi geçmeli. Windows'a özgü bir test düşerse çıktısını gönderin.
+- Gönderilecekler toplu hâlde: `.venv\Scripts\python.exe scripts\kurulum_yardimci.py kontrol config.yaml`, `logs\model_sec_<tarih>.md`, `baglam_raporu.py` çıktısı, ✗ satırların notları. Kişisel dosya içeriği bunlarda yoktur; yine de göndermeden önce göz atın.
 
 > Bu listeyi geliştirici yazdı; maddelerin kaynağı `docs/NEXT_ACTIONS.md` (#12, #19, #21, #25-28, #34, #39) ve `docs/DAILY_LOG.md`'deki "Windows PC'de test edilmedi" notları.

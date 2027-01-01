@@ -221,6 +221,13 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 - Bulunan risk: `requirements.txt`'te üst sınır yok; temiz venv'e gelen starlette 1.11.2, `TestClient`'ın httpx kullanımını "deprecated" diye uyarıyor. Ocak'ta PC'ye daha yeni (test edilmemiş) sürümler gelebilir. **Karar:** `requirements-dogrulanmis.txt` (pip kısıt dosyası, `-c`): bugün 880 testin geçtiği 29 paketin tam sürümleri. `kur.bat` önce bunlarla kurar; olmazsa `[UYARI]` verip kısıtsız en yeni sürümlere düşer (kurulum yine de tamamlanır). `requirements.txt` değişmedi (alt sınırlar aynı). Windows win_amd64 için Python 3.11/3.12/3.13/3.14'te hepsinin hazır paketi var (`pip download --only-binary` ile denetlendi). colorama gibi sadece Windows'a özgü bağımlılıklar kısıt dosyasında yok; kısıt dosyası listede olmayan paketi engellemez.
 - PROJECT_STATUS Durum tablosu kodla karşılaştırıldı: anılan 45 dosya yolunun hepsi var; modül başına araç sayıları (dosya 8, not 7, ofis 4, hesap 5, belge 1, koordinat 1, hafıza 2 = 28) tabloyla aynı; eskimiş tek ifade (tanım boyutu ≤ 9.000) not düşüldü.
 
+## Son okuma (2027-01-01, otonom dönemin son oturumu)
+- `docs/DONUS_KONTROL_LISTESI.md` ve `docs/KURULUM.md` Doğukan'ın gözüyle baştan okundu; anılan ~40 ekran mesajı ve ayar kodda tek tek arandı, hepsi var (`Tümünü ayıkla` `kur.bat`'te ASCII `Tumunu ayikla` olarak).
+- **Bulunan kullanım hatası ve düzeltme:** dönüş listesi komutları `py ...` kısaltmasıyla veriyordu. Windows'ta `py` Python başlatıcısının gerçek komutu: yazıldığı gibi çalıştırılsaydı venv yerine sistem Python'u açılır, `ModuleNotFoundError` çıkardı. Bütün komutlar `.venv\Scripts\python.exe ...` yapıldı, başa "`py`/`python` yazmayın" notu kondu.
+- D7'ye somut beklenen değer: 24.03.2027 Çarşamba (gerçek `tarih_hesapla` + elle sayım; tatilsiz cevap 19.03.2027). D9/D10 sırası düzeltildi.
+- 5 yeni test (`tests/test_temiz_kurulum.py`): README/KURULUM/dönüş listesinde venv dışı `py`/`python` komutu yok, D7 değeri gerçek araçla aynı, madde numaraları sıralı. Eski belge geri konunca 3'ü de düştü.
+- Yeni özellik yok. Bu oturumdan sonra otonom geliştirme biter; açık işlerin hepsi PC'de yapılacak (NEXT_ACTIONS #39, #34, #28, #27, #26, #25, #21, #19, #12).
+
 ## Durum (2026-12-31 sonu)
 | Bileşen | Durum | Test |
 |---|---|---|
@@ -271,4 +278,4 @@ Hedef: Doğukan döndüğünde Windows PC'sine (Lenovo LOQ, RTX 4050 6GB, 24GB R
 
 | Doğrulanmış sürümler (`requirements-dogrulanmis.txt`, `kur.bat` kısıtla kur → olmazsa en yeniye düş) | Yazıldı | pytest 4 yeni test (her doğrudan paket sabitli, ASCII, alt sınırlara uyuyor, `kur.bat` sırası, kurulum kopyalıyor; `kur.bat` değişikliği geri alınınca düştüğü görüldü); bulutta temiz venv'de kısıtla kurulum → `pip freeze` birebir aynı, kurulu kopyada 884 geçti. **`kur.bat`'in düşme yolu Windows'ta çalıştırılmadı** (PC'de test edilmedi) |
 
-Toplam: 885 pytest testi geçiyor + 1 bilinçli xfail + 1 atlanan (pyproj kurulu değilse) (28 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.
+Toplam (2027-01-01): 890 pytest testi geçiyor + 1 bilinçli xfail + 1 atlanan (pyproj kurulu değilse) (28 araç + web arayüz + kurulum yardımcısı + model seçimi + uçtan uca senaryolar) (Python 3.13, Linux bulut). Windows'ta hiç çalıştırılmadı.

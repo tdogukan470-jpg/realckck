@@ -401,3 +401,36 @@ def test_kur_bat_dogrulanmis_surumleri_dener_sonra_en_yeniye_duser():
 def test_dogrulanmis_surumler_kuruluma_kopyalaniyor():
     from scripts.kurulum_yardimci import KOPYALANACAKLAR
     assert "requirements-dogrulanmis.txt" in KOPYALANACAKLAR
+
+
+# ------------------------------------------------- son okuma (2027-01-01)
+KULLANICI_BELGELERI = [KOK / "README.md", KOK / "docs" / "KURULUM.md", KOK / "docs" / "DONUS_KONTROL_LISTESI.md"]
+
+
+@pytest.mark.parametrize("belge", KULLANICI_BELGELERI, ids=lambda p: p.name)
+def test_kullanici_belgelerinde_komut_py_ya_da_python_ile_baslamiyor(belge):
+    # Windows'ta `py`/`python` sistem Python'unu açar; asistanın paketleri sadece .venv içinde.
+    # Kullanıcının kopyalayacağı komutlar .venv\Scripts\python.exe ile başlamalı.
+    metin = belge.read_text(encoding="utf-8")
+    kotu = re.findall(r"`(?:py|python)\s[^`]*`", metin)
+    kod_bloklari = re.findall(r"```\n(.*?)```", metin, flags=re.S)
+    kotu += [s for b in kod_bloklari for s in b.splitlines() if re.match(r"\s*(py|python)\s", s)]
+    assert not kotu, f"{belge.name}: venv dışı Python komutu: {kotu}"
+
+
+def test_donus_listesi_is_gunu_beklentisi_gercek_aracla_ayni():
+    from types import SimpleNamespace
+
+    from asistan.araclar.hesap import tarih_hesapla
+
+    liste = (KOK / "docs" / "DONUS_KONTROL_LISTESI.md").read_text(encoding="utf-8")
+    satir = next(s for s in liste.splitlines() if s.startswith("| D7 |"))
+    sonuc = tarih_hesapla(SimpleNamespace(ek_tatiller=()), "is_gunu_ekle", "05.03.2027", gun=10)
+    assert sonuc["sonuc_tr"] in satir and sonuc["gun_adi"] in satir
+
+
+def test_donus_listesi_madde_numaralari_sirali():
+    liste = (KOK / "docs" / "DONUS_KONTROL_LISTESI.md").read_text(encoding="utf-8")
+    for harf in "ABCD":
+        numaralar = [int(n) for n in re.findall(rf"^\| {harf}(\d+) \|", liste, flags=re.M)]
+        assert numaralar == sorted(numaralar) and len(set(numaralar)) == len(numaralar), (harf, numaralar)

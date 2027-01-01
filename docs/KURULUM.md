@@ -1,6 +1,6 @@
 # KURULUM (Windows, adım adım)
 
-> **Durum (2026-12-31):** Bütün özellikler yazıldı (son eklenen: koordinat dönüşümü). Python tarafı bulutta (Linux) 885 otomatik testle ve "ZIP indirmiş gibi" temiz bir kopyadan uçtan uca denendi: kurulum → yeni Python ortamı → `requirements.txt` → `python -m asistan.web` → sohbet → onay kutusu → dosya taşındı (sahte modelle). Döndüğünüzde PC'de elle denenecekler tek sayfada: [`DONUS_KONTROL_LISTESI.md`](DONUS_KONTROL_LISTESI.md).
+> **Durum (2027-01-01, otonom dönemin son oturumu):** Bütün özellikler yazıldı (son eklenen: koordinat dönüşümü); 1 Ocak'tan sonra kodda değişiklik yok. Python tarafı bulutta (Linux) 890 otomatik testle ve "ZIP indirmiş gibi" temiz bir kopyadan uçtan uca denendi: kurulum → yeni Python ortamı → `requirements.txt` → asistan sunucusu → sohbet → onay kutusu → dosya taşındı (sahte modelle). Döndüğünüzde PC'de elle denenecekler tek sayfada: [`DONUS_KONTROL_LISTESI.md`](DONUS_KONTROL_LISTESI.md).
 > **`.bat` ve `.ps1` dosyaları Windows PC'de TEST EDİLMEDİ** (bulutta Windows yok). İlk kurulumda bir adım takılırsa aşağıdaki "Sorun çıkarsa" bölümüne bakın; `kur.bat`'i tekrar çalıştırmak güvenlidir.
 
 ## İlk 10 dakika (önce bunu okuyun)
